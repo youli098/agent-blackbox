@@ -20,7 +20,7 @@ let lastStatus = "";
 let inFlight = false;
 const queue: Array<() => Promise<void>> = [];
 
-function summarise(agents: AgentSnapshot[]): { score: string; status: string } {
+export function summarise(agents: AgentSnapshot[]): { score: string; status: string } {
   let ok = 0, bad = 0;
   let active = 0, suspended = 0, retired = 0;
   for (const a of agents) {

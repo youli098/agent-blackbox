@@ -33,7 +33,7 @@ export interface AgentSnapshot {
 const normalizeAgent = (raw: string): string =>
   raw.trim().toLowerCase().replace(/\.blackboxagent\.eth$/i, "");
 
-function qualityOf(a: AgentSnapshot) {
+export function qualityOf(a: AgentSnapshot) {
   const ok = a.verdicts["ok"] ?? 0;
   const severe = a.verdicts["severe"] ?? 0;
   const warn = a.verdicts["minor"] ?? a.verdicts["warn"] ?? 0;
@@ -66,7 +66,7 @@ function qualityOf(a: AgentSnapshot) {
   };
 }
 
-function proofOf(seq: number) {
+export function proofOf(seq: number) {
   const lines = readAllLines();
   const idx = lines.findIndex((l) => l.record.seq === seq);
   if (idx < 0) throw new Error(`record seq ${seq} not found (log has seq 1..${lines.length})`);

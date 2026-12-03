@@ -24,6 +24,7 @@ Built for [ETHGlobal Agentic Markets](https://ethglobal.com/events/agenticmarket
 | 12-04 01:10 | _ENS txs_ | Records published: `agent-endpoint[mcp]` → `/mcp`, `url`, `agent-payments` (Sepolia tx `0x355d66…`) |
 | 12-04 02:0x | `_see git log_` | `src/ens-publish.ts` — live `blackbox:score` / `blackbox:status` written by the **agent key** via EAC |
 | 12-04 03:x | `_see git log_` | fleet lifecycle: `POST /api/fleet/spawn`, `POST /api/fleet/prune`, auto-regrow on retire, dashboard buttons |
+| 12-04 03:4x | `_see git log_` | ERC-8004 IdentityRegistry registration (`agentId 11517`), `agent-registry` record, 5 new tests, `docs/DEPLOY.md` |
 
 ### Partner integrations — exact pointers
 
@@ -76,6 +77,7 @@ Built live during the hackathon.
 | **Live ENS records** — score/status auto-published by the agent key | ✅ `src/ens-publish.ts` (EAC-delegated: the agent key writes, the server never holds the owner key) |
 | **Fleet lifecycle** — spawn / prune / auto-regrow | ✅ `POST /api/fleet/spawn`, `POST /api/fleet/prune`, replaced on retire in `src/index.ts`; buttons on the dashboard |
 | ENSv2 **subnames** (`agent-0N.blackboxagent.eth` as separate name tokens) | 🚧 attempted, blocked — see "Subnames" below |
+| **ERC-8004 registry link** — `agent-registry` → AgentIdentity #11517 (Sepolia) | ✅ registered 2026-12-04, tx `0x9e788b…`; record published and read back |
 | Live dashboard (SSE) | ✅ `public/index.html` |
 
 ## Screenshots
@@ -89,6 +91,10 @@ size and lying about it.
 
 ![Audit log](assets/shot-2-auditlog.png)
 ![Verify](assets/shot-3-verify.png)
+
+## Deploy it
+
+See [`docs/DEPLOY.md`](./docs/DEPLOY.md) — build, env (including the EAC-scoped agent key), deploy, and the three checks that must pass.
 
 ## Run it
 
