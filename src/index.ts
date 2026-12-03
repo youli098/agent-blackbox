@@ -25,6 +25,7 @@ import { buildReport } from "./report.js";
 import { renderReceipt } from "./receipt.js";
 import { fleetFromLog } from "./quality.js";
 import { executeLiveSwap } from "./execute.js";
+import { mirrorAnchorOnchain } from "./onchain.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT ?? 8787);
@@ -173,6 +174,7 @@ async function tick(): Promise<void> {
       Math.floor(chain.seq / EPOCH), hashes, chain.seq - EPOCH + 1, chain.seq,
     );
     broadcast("anchor", anchor);
+    void mirrorAnchorOnchain(anchor);
     publishEns(snapshotAgents() as AgentSnapshot[], "anchor");
   }
 
@@ -309,6 +311,22 @@ const server = createServer(async (req: IncomingMessage, res: ServerResponse) =>
     if (!trader) return json(res, 409, { error: "no agent" });
     const amountIn = Number(process.env.LIVE_TRADE_WETH ?? 0.001);
     const claimedBps = Number(process.env.LIVE_TRADE_CLAIM_BPS ?? 5);
+    // Guard: a demo click should fail with a sentence, not an RPC error.
+    try {
+      const { createPublicClient: pc, http: httpT } = await import("viem");
+      const { sepolia: sep } = await import("viem/chains");
+      const { privateKeyToAccount: pka } = await import("viem/accounts");
+      const pk = (process.env.ENS_AGENT_PK ?? process.env.LIVE_TRADER_PK) as `0x${string}` | undefined;
+      if (pk) {
+        const pub = pc({ chain: sep, transport: httpT(process.env.SEPOLIA_RPC_URL ?? "https://ethereum-sepolia-rpc.publicnode.com") });
+        const bal = await pub.getBalance({ address: pka(pk).address });
+        if (bal < 2_000_000_000_000_000n) {
+          return json(res, 400, { error: `trader wallet needs Sepolia ETH (has ${Number(bal) / 1e18} ETH); top it up and retry` });
+        }
+      }
+    } catch {
+      /* balance probe is best-effort; the swap itself will surface a real error */
+    }
     const intent: Intent = {
       id: `live-${Date.now()}`,
       agentId: trader.agentId,
@@ -348,6 +366,7 @@ const server = createServer(async (req: IncomingMessage, res: ServerResponse) =>
         const hashes = readAllLines().slice(-EPOCH).map((l) => l.hash);
         const anchor = await anchorEpoch(Math.floor(chain.seq / EPOCH), hashes, chain.seq - EPOCH + 1, chain.seq);
         broadcast("anchor", anchor);
+        void mirrorAnchorOnchain(anchor);
       }
       publishEns(snapshotAgents() as AgentSnapshot[], "live-trade");
       return json(res, 200, {

@@ -13,7 +13,8 @@
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
-    "ci": "npm run typecheck && npm test"
+    "ci": "npm run typecheck && npm test",
+    "build:fast": "esbuild src/*.ts --outdir=dist --format=esm --platform=node --target=node22 --log-level=warning"
   },
   "dependencies": {
     "@hashgraph/sdk": "^2.58.0",

@@ -19,7 +19,8 @@ redeploy** — they are the product.
 
 ```bash
 npm ci
-npm run build          # tsc -> dist/
+npm run build          # tsc -> dist/ (type check + emit)
+npm run build:fast     # esbuild only — use when the machine is low on memory and tsc OOMs
 npm test               # 14 tests, no network needed except the audit-proof one
 ```
 

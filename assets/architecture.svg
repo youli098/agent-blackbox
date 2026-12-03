@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="600" viewBox="0 0 1200 600" role="img" aria-label="Agent Black Box architecture">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#41506b"/>
+    </marker>
+    <style>
+      .t{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+      .h{fill:#e6edf7;font-size:22px;font-weight:700}
+      .lbl{fill:#9fb0c9;font-size:13px}
+      .box{fill:#121826;stroke:#2a3446;stroke-width:1.5;rx:10}
+      .acc{fill:#6aa6ff}
+      .ok{fill:#38d39f}
+      .warn{fill:#ffb454}
+      .dim{fill:#6b7c96}
+      .num{fill:#e6edf7;font-size:26px;font-weight:700}
+    </style>
+  </defs>
+  <rect width="1200" height="600" fill="#0b0f17"/>
+  <text class="t h" x="44" y="56">Agent Black Box</text>
+  <text class="t lbl" x="44" y="80">execution audit layer · every claim is checked against the best route that actually existed</text>
+
+  <!-- agents -->
+  <g class="t">
+    <rect class="box" x="44" y="120" width="210" height="64"/>
+    <text class="lbl" x="62" y="147">agent-01 · honest</text>
+    <text class="dim" x="62" y="168" font-size="12">claims 5 bps</text>
+    <rect class="box" x="44" y="196" width="210" height="64"/>
+    <text class="lbl" x="62" y="223">agent-02 · liar</text>
+    <text class="dim" x="62" y="244" font-size="12">claims 20 bps</text>
+    <rect class="box" x="44" y="272" width="210" height="64"/>
+    <text class="lbl" x="62" y="299">agent-03 · naive</text>
+    <text class="dim" x="62" y="320" font-size="12">big order, honest</text>
+  </g>
+
+  <!-- reconciler -->
+  <path d="M254 152 H330" stroke="#41506b" stroke-width="1.5" marker-end="url(#a)"/>
+  <path d="M254 228 H330" stroke="#41506b" stroke-width="1.5" marker-end="url(#a)"/>
+  <path d="M254 304 H330" stroke="#41506b" stroke-width="1.5" marker-end="url(#a)"/>
+  <rect class="box" x="336" y="140" width="250" height="180"/>
+  <text class="t lbl" x="356" y="168">reconciler</text>
+  <text class="t dim" x="356" y="194" font-size="12">claim  vs  best live route</text>
+  <text class="t acc" x="356" y="220" font-size="12">executionDragBps   ← punished</text>
+  <text class="t dim" x="356" y="244" font-size="12">depthCostBps       ← size, not sin</text>
+  <text class="t dim" x="356" y="268" font-size="12">policy: ok → tighten → suspend</text>
+  <text class="t dim" x="356" y="292" font-size="12">unverifiable → neither</text>
+
+  <!-- log -->
+  <path d="M586 230 H660" stroke="#41506b" stroke-width="1.5" marker-end="url(#a)"/>
+  <rect class="box" x="666" y="150" width="220" height="160"/>
+  <text class="t lbl" x="686" y="178">append-only log</text>
+  <text class="t dim" x="686" y="202" font-size="12">sha256 hash chain</text>
+  <text class="t dim" x="686" y="226" font-size="12">10 records → 1 epoch</text>
+  <text class="t dim" x="686" y="250" font-size="12">Merkle root per epoch</text>
+  <text class="t ok" x="686" y="276" font-size="12">signed by the agent key</text>
+
+  <!-- sinks -->
+  <g class="t">
+    <path d="M886 178 H948" stroke="#41506b" stroke-width="1.5" marker-end="url(#a)"/>
+    <path d="M886 214 H948" stroke="#41506b" stroke-width="1.5" marker-end="url(#a)"/>
+    <path d="M886 250 H948" stroke="#41506b" stroke-width="1.5" marker-end="url(#a)"/>
+    <path d="M886 286 H948" stroke="#41506b" stroke-width="1.5" marker-end="url(#a)"/>
+    <rect class="box" x="954" y="150" width="206" height="56"/>
+    <text class="lbl" x="972" y="172">Hedera HCS</text>
+    <text class="dim" x="972" y="192" font-size="11">root per epoch, ordered</text>
+    <rect class="box" x="954" y="214" width="206" height="56"/>
+    <text class="lbl" x="972" y="236">ENS (EAC)</text>
+    <text class="dim" x="972" y="256" font-size="11">score · MCP · registry · consent</text>
+    <rect class="box" x="954" y="278" width="206" height="56"/>
+    <text class="lbl" x="972" y="300">AuditRegistry.sol</text>
+    <text class="dim" x="972" y="320" font-size="11">verifyInclusion() on-chain</text>
+  </g>
+
+  <!-- verification strip -->
+  <rect class="box" x="44" y="360" width="1116" height="76"/>
+  <text class="t lbl" x="64" y="390">four independent ways to check the same record — no trust in this server</text>
+  <text class="t dim" x="64" y="416" font-size="12">npm run verify · /receipt + QR · browser Web Crypto vs Hedera mirror · eth_call to AuditRegistry</text>
+
+  <!-- numbers -->
+  <g class="t">
+    <text class="num" x="44" y="500">66×</text>
+    <text class="dim" x="44" y="524" font-size="12">price gap, same second, real pools</text>
+    <text class="num" x="304" y="500">2,600+</text>
+    <text class="dim" x="304" y="524" font-size="12">audit records, hash-chained</text>
+    <text class="num" x="564" y="500">260</text>
+    <text class="dim" x="564" y="524" font-size="12">epochs anchored to Hedera</text>
+    <text class="num" x="824" y="500">1</text>
+    <text class="dim" x="824" y="524" font-size="12">real Uniswap swap, on chain, audited</text>
+  </g>
+  <text class="t dim" x="44" y="570" font-size="11">Agent Black Box · ETHGlobal Agentic Markets 2026 · github.com/youli098/agent-blackbox</text>
+</svg>

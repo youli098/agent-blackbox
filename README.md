@@ -4,6 +4,14 @@
 
 Built for [ETHGlobal Agentic Markets](https://ethglobal.com/events/agenticmarkets) (Dec 3–6, 2026).
 
+![Agent Black Box architecture](assets/architecture.svg)
+
+**Check it instead of trusting it:**
+[verify a record in your browser](https://blackbox.45-76-111-191.sslip.io/verify) ·
+[print a signed receipt](https://blackbox.45-76-111-191.sslip.io/receipt) ·
+[call the MCP endpoint](https://blackbox.45-76-111-191.sslip.io/mcp) ·
+`npm run verify` · `AuditRegistry.verifyInclusion()`
+
 > **Build timeline — pre-existing vs built during the event.**
 > Kickoff was **2026-12-03 17:00 UTC (12-04 01:00 Beijing)**. This repository is submitted under the
 > **continuity** option: it documents exactly what existed before the event and what was added
