@@ -1,0 +1,38 @@
+# ===== 依赖 =====
+node_modules/
+.pnp/
+.pnp.js
+dist/
+build/
+out/
+*.tsbuildinfo
+
+# ===== 密钥 / 凭据（绝不入库）=====
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+.keypair.json
+secrets.json
+id_rsa*
+
+# ===== 个人材料（公开仓库不入库）=====
+resume.html
+Zhuohao_Gong_Resume.pdf
+报名信息.md
+报名答案.md
+
+# ===== 编辑器 / 系统 =====
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+
+# ===== 日志 / 临时产物 =====
+*.log
+*.tmp
+.cache/
+tmp/

@@ -1,0 +1,19 @@
+{
+  "name": "agent-blackbox",
+  "version": "0.1.0",
+  "description": "Shadow-execution audit layer for autonomous trading agents",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx src/index.ts",
+    "build": "tsc",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "@solana/web3.js": "^1.98.0"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0",
+    "@types/node": "^22.10.0"
+  }
+}
