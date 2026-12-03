@@ -118,8 +118,10 @@ measured on Sepolia:
 - We do hold `SET_SUBREGISTRY` and `SET_RESOLVER` on the **name token**, so pointing children at a
   registry we control is allowed — but deploying that registry through `VerifiableFactory`
   (`deployProxy`, impl `0x9BD8…`) reverts at `create2`/`initialize` with empty data, including in a
-  real transaction (52k gas, status reverted). Repro scripts: `scripts/ens-fleet-setup.ts`,
-  `scripts/ens-fleet-probe.ts`, `scripts/probe-*`.
+  real transaction (52k gas, status reverted). Bisect result: the same factory deploys a clone
+  fine with **empty** init data (`0x`) and reverts with any non-empty data — so the failure is
+  isolated to the implementation `initialize()` inside the clone, not to `create2`. Repro scripts:
+  `scripts/ens-fleet-setup.ts`, `scripts/ens-fleet-probe.ts`, `scripts/probe-*`.
 
 So the fleet is currently expressed as **records on the parent name** (`blackbox:score`,
 `blackbox:status`, `agent-0N.*` once subnames land), plus real on-chain policy state in the audit
