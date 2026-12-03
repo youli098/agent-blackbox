@@ -18,13 +18,19 @@ Built for [ETHGlobal Agentic Markets](https://ethglobal.com/events/agenticmarket
 
 ### Built during the event (post-kickoff)
 
+Every commit below is inside the hacking window (kickoff 2026-12-03 17:00 UTC). `git log` is the
+diff between pre-existing and new; the subjects match the list.
+
 | Date (Beijing) | Commit | What |
 |---|---|---|
-| 12-04 01:04 | `f33e583` | **MCP endpoint** implemented and deployed — `blackbox_agent_quality`, `blackbox_audit_proof`, `blackbox_verify_chain` live at `/mcp` |
-| 12-04 01:10 | _ENS txs_ | Records published: `agent-endpoint[mcp]` → `/mcp`, `url`, `agent-payments` (Sepolia tx `0x355d66…`) |
-| 12-04 02:0x | `_see git log_` | `src/ens-publish.ts` — live `blackbox:score` / `blackbox:status` written by the **agent key** via EAC |
-| 12-04 03:x | `_see git log_` | fleet lifecycle: `POST /api/fleet/spawn`, `POST /api/fleet/prune`, auto-regrow on retire, dashboard buttons |
-| 12-04 03:4x | `_see git log_` | ERC-8004 IdentityRegistry registration (`agentId 11517`), `agent-registry` record, 5 new tests, `docs/DEPLOY.md` |
+| 12-04 01:04 | `f33e583` | **MCP endpoint** live at `/mcp` — `blackbox_agent_quality`, `blackbox_audit_proof`, `blackbox_verify_chain` |
+| 12-04 01:12 | `21d85dc` | ENS records published: `agent-endpoint[mcp]` → `/mcp`, `url`, `agent-payments` |
+| 12-04 01:1x | `df126a2` | **Live ENS score/status** written by the agent key via EAC (`src/ens-publish.ts`) + fleet `spawn`/`prune` endpoints and dashboard buttons |
+| 12-04 01:2x | `3cfda95` | **ERC-8004** identity registered (`agentId 11517`, Sepolia), `agent-registry` record, 5 new tests, `docs/DEPLOY.md` |
+| 12-04 01:2x | `34e79e9` + `6191e01` | Subname blocker bisected and documented (shared registry exposes no `initialize`) |
+| 12-04 01:3x | `6488205` + `a27a137` | `LICENSE` (MIT) + AI-usage corrections |
+| 12-04 01:3x | `0dc458a` | **`/verify`** — browser-side Merkle rebuild with Web Crypto, root read from the Hedera mirror node |
+| 12-04 01:4x | `2e30162` | **Signed audit receipts** — `GET /api/report` + offline `scripts/verify-report.ts` |
 
 ### Partner integrations — exact pointers
 
