@@ -56,7 +56,7 @@ that are in this repository:
    (`§4`), the track strategy, and the demo script. The AI implemented against this document.
 2. **`README.md`** — the public contract: what the project does, what is pre-existing vs built
    during the event, and a status table that must match reality.
-3. **Commit log** — 20+ commits with conventional prefixes (`feat(ens):`, `fix(audit):`,
+3. **Commit log** — 18 commits with conventional prefixes (`feat(ens):`, `fix(audit):`,
    `test(ens):`) showing the order in which the AI was directed to do things, including the
    failures (a revert reproduced on purpose, a negative test proving a key without a role cannot
    write a record).
