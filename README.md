@@ -4,6 +4,14 @@
 
 Built for [ETHGlobal Agentic Markets](https://ethglobal.com/events/agenticmarkets) (Dec 3–6, 2026).
 
+> **Build disclosure.** This project was written on 2026-12-03, starting a few hours before the
+> official kickoff (17:00 UTC). The design document, project scaffolding and the first working
+> implementation therefore carry commit timestamps slightly earlier than the event start.
+> Everything here is original work written for this event — no fork, no third-party project code,
+> no pre-existing product. Development continues through the hackathon; the commit log shows what
+> landed after kickoff.
+
+
 ---
 
 ## The problem
