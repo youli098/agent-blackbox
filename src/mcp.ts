@@ -40,7 +40,7 @@ export function qualityOf(a: AgentSnapshot, st?: AgentLogState) {
   const severe = st ? st.severe : a.verdicts["severe"] ?? 0;
   const warn = st ? st.warn : a.verdicts["minor"] ?? a.verdicts["warn"] ?? 0;
   const total = ok + severe + warn;
-  const score = st ? scoreOf(st) : total > 0 ? ok / total : 1;
+  const score = st ? scoreOf(st) : ok + severe > 0 ? ok / (ok + severe) : 1;
   const state = stateOf(st, a.policy);
   return {
     agent: a.ensName,

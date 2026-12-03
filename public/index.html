@@ -78,7 +78,7 @@
   <button id="spawn" title="Add an agent to the fleet">Spawn agent</button>
   <button id="prune" title="Retire the worst agent">Prune weakest</button>
   <button id="verify">Verify chain</button>
-  <button id="reset">Reset demo</button>
+  <button id="reset">Reset policies</button>
   <span id="verifyOut"></span>
 </footer>
 
@@ -228,8 +228,11 @@ $('#prune').onclick = async () => {
     : `<span class="option">${r.error}</span>`;
 };
 $('#reset').onclick = async () => {
-  await fetch('/api/reset', { method: 'POST' });
-  location.reload();
+  const r = await fetch('/api/demo/reset-policies', { method: 'POST' }).then(x => x.json());
+  $('#verifyOut').innerHTML = r.ok
+    ? '<span class="ok">policies reset · audit log untouched</span>'
+    : `<span class="severe">${r.error}</span>`;
+  setTimeout(() => location.reload(), 900);
 };
 loadHistory()
   .catch((e) => { console.error('history', e); })

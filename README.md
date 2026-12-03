@@ -158,6 +158,21 @@ the Hedera HCS coordinates, and an EIP-191 signature by the **agent key**. The v
 signature, rebuilds the tree from the epoch leaves, and — with `--mirror` — compares the root with
 the message published to HCS. No trust in our API, and no trust in the agent's own numbers.
 
+## Invariants (things the code refuses to do)
+
+- **The audit log is append-only.** `POST /api/reset` returns **410** — resetting the chain while
+  the JSONL still holds records would restart `seq` at 1 and corrupt every later verification.
+  Demo state has its own endpoint: `POST /api/demo/reset-policies` (token-protected) re-issues
+  agent limits and never touches the log.
+- **One source of truth for a track record.** Verdict counts and policy state are derived from the
+  log (`src/quality.ts`, cached by size+mtime), not from process memory — `/api/agents`, the MCP
+  tool and the ENS publisher all read the same numbers, and a restart cannot reset them.
+- **`unverifiable` is neutral.** The score is `ok / (ok + severe)`; records whose claim could not be
+  checked (missing quote, RPC failure) count as neither evidence for nor against an agent — the same
+  stance the policy engine takes when it refuses to punish a missing quote.
+- **No resurrection.** A retired agent is replaced by a new one (spawn-on-retire), so live state is
+  monotonic. There is no timer that silently un-retires someone behind the judges' backs.
+
 ## Call it over MCP
 
 The audit layer is also an MCP server (streamable HTTP, stateless). One call, no session:

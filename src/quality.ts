@@ -5,7 +5,8 @@
 // record per agent plus the verdict tallies. Computing it from the log means a restart (or a
 // different process) cannot inflate anyone's numbers.
 
-import { readAllLines } from "./audit.js";
+import { statSync } from "node:fs";
+import { readAllLines, paths } from "./audit.js";
 import type { AgentPolicy, Reconciliation } from "./types.js";
 
 export interface AgentLogState {
@@ -21,8 +22,27 @@ export interface AgentLogState {
 
 type Verdict = Reconciliation["verdict"];
 
+// Cache keyed by log size+mtime: MCP calls are public, re-reading a growing file per request is
+// both O(n) and a cheap DoS. The file only ever grows, so size+mtime is a sound key.
+let cacheKey = "";
+let cacheVal: Map<string, AgentLogState> = new Map();
+
 /** Tallies verdicts and the latest policy per agent, straight from the append-only log. */
 export function fleetFromLog(): Map<string, AgentLogState> {
+  try {
+    const st = statSync(paths.LOG_PATH);
+    const key = `${st.size}:${st.mtimeMs}`;
+    if (key === cacheKey) return cacheVal;
+    const fresh = tally();
+    cacheKey = key;
+    cacheVal = fresh;
+    return fresh;
+  } catch {
+    return tally();
+  }
+}
+
+function tally(): Map<string, AgentLogState> {
   const out = new Map<string, AgentLogState>();
   for (const line of readAllLines()) {
     const recon = line.record.recon as Reconciliation | undefined;
@@ -46,9 +66,17 @@ export function fleetFromLog(): Map<string, AgentLogState> {
   return out;
 }
 
+/**
+ * Quality = ok / (ok + severe). Records whose claim cannot be checked (`unverifiable`, missing
+ * quotes) are counted as neither evidence for nor against the agent — same stance the policy
+ * engine takes when it refuses to punish a missing quote. Counting them as "not ok" would
+ * silently penalise data outages.
+ */
 export function scoreOf(st: AgentLogState | undefined): number {
-  if (!st || st.total === 0) return 1;
-  return st.ok / st.total;
+  if (!st) return 1;
+  const judged = st.ok + st.severe;
+  if (judged === 0) return 1;
+  return st.ok / judged;
 }
 
 export function stateOf(st: AgentLogState | undefined, fallback?: AgentPolicy): "active" | "suspended" | "retired" {

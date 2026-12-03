@@ -33,7 +33,7 @@ BLACKBOX_DATA_DIR=/opt/blackbox/data
 BLACKBOX_EPOCH_SIZE=10
 TICK_MIN_MS=8000
 TICK_MAX_MS=15000
-BLACKBOX_REVIVE_MS=600000      # demo only: revive retired agents every 10 min
+# BLACKBOX_REVIVE_MS is ignored: no auto-resurrection (a retired agent is replaced instead)
 
 # Hedera HCS anchoring (optional; records hash locally without it)
 HEDERA_ACCOUNT_ID=0.0.…
@@ -66,11 +66,12 @@ ssh root@HOST 'export PATH=/root/.nvm/versions/node/v22.23.5/bin:$PATH \
 The VPS needs Node ≥ 22.19 (viem/undici). The unit pins the nvm path, so `node -v` on the system
 Node 18 shell is irrelevant.
 
-## 3.5 Reset protection
+## 3.5 Reset semantics
 
-`POST /api/reset` (wipes the demo log) requires `x-blackbox-token: $BLACKBOX_WRITE_TOKEN` when that
-variable is set; without it the endpoint returns 401. `POST /api/fleet/spawn` and `/prune` stay open
-because the dashboard buttons are part of the demo.
+`POST /api/reset` returns **410**: the audit log is append-only and cannot be reset without breaking
+subsequent verification. Use `POST /api/demo/reset-policies` instead — it re-issues agent limits,
+leaves the log intact, and requires `x-blackbox-token: $BLACKBOX_WRITE_TOKEN` when that variable is
+set. `POST /api/fleet/spawn` and `/prune` stay open because the dashboard buttons are part of the demo.
 
 ## 4. Verify (all three must pass)
 

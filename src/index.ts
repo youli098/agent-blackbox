@@ -22,6 +22,7 @@ import type { AgentMode, AgentPolicy, Reconciliation, Intent, QuotePoint, HcsAnc
 import { createMcpHandler, type AgentSnapshot } from "./mcp.js";
 import { publishEns } from "./ens-publish.js";
 import { buildReport } from "./report.js";
+import { fleetFromLog } from "./quality.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT ?? 8787);
@@ -57,14 +58,17 @@ let fleetSeq = 3;
 const MAX_FLEET = Number(process.env.BLACKBOX_MAX_FLEET ?? 5);
 const TOKEN_ROTATION = ["WETH", "AERO", "cbBTC", "VIRTUAL"];
 
-function spawnAgent(mode: AgentMode = "naive"): AgentState {
+const MODE_CYCLE: AgentMode[] = ["naive", "liar", "honest"];
+
+function spawnAgent(mode?: AgentMode): AgentState {
   fleetSeq += 1;
   const agentId = `agent-${String(fleetSeq).padStart(2, "0")}`;
   const token = TOKEN_ROTATION[fleetSeq % TOKEN_ROTATION.length]!;
+  const chosen = mode ?? MODE_CYCLE[fleetSeq % MODE_CYCLE.length]!;
   const a: AgentState = {
     agentId,
     ensName: `${agentId}.blackboxagent.eth`,
-    mode,
+    mode: chosen,
     token,
     policy: newPolicy(agentId, `${agentId}.blackboxagent.eth`),
     lastDragBps: 5,
@@ -72,7 +76,7 @@ function spawnAgent(mode: AgentMode = "naive"): AgentState {
     intents: 0,
   };
   AGENTS.push(a);
-  console.log(`[fleet] spawned ${agentId} (${mode}, USDC/${token})`);
+  console.log(`[fleet] spawned ${agentId} (${chosen}, USDC/${token})`);
   return a;
 }
 
@@ -189,16 +193,19 @@ async function tick(): Promise<void> {
  * timer keeps the full arc (ok -> severe -> suspended) always on screen while
  * leaving the audit log and its anchors untouched.
  */
-function reviveAgents(): void {
+/**
+ * Reset demo policies only. The audit log is never touched: quality and state are derived from it,
+ * so a "revived" agent keeps its history and its score — only the live limits are re-issued.
+ */
+function resetDemoPolicies(): void {
   for (const a of AGENTS) {
     a.policy = newPolicy(a.agentId, a.ensName);
     a.verdicts = {};
     a.intents = 0;
     a.lastDragBps = a.mode === "liar" ? 4000 : 5;
   }
-  console.log("[demo] agents revived");
-  broadcast("revived", { agents: snapshotAgents() });
-  publishEns(snapshotAgents() as AgentSnapshot[], "revive");
+  console.log("[demo] policies reset (log untouched)");
+  publishEns(snapshotAgents() as AgentSnapshot[], "reset-policies");
 }
 
 function snapshotAgents() {
@@ -240,7 +247,24 @@ const server = createServer(async (req: IncomingMessage, res: ServerResponse) =>
   if (url.pathname === "/mcp") return handleMcp(req, res);
   if (url.pathname === "/api/health") return json(res, 200, { ok: true, running, seq: chain.seq });
   if (url.pathname === "/api/records") return json(res, 200, readAllLines().slice(-200));
-  if (url.pathname === "/api/agents") return json(res, 200, snapshotAgents());
+  if (url.pathname === "/api/agents") {
+    // Single source of truth: counts and policy come from the append-only log when the agent has
+    // records. Memory is only a cache for agents that have not traded yet.
+    const fleet = fleetFromLog();
+    const merged = snapshotAgents().map((a) => {
+      const st = fleet.get(a.agentId);
+      if (!st) return { ...a, source: "memory" };
+      return {
+        ...a,
+        verdicts: { ok: st.ok, severe: st.severe, minor: st.warn },
+        policy: st.policy ?? a.policy,
+        reconciliations: st.total,
+        lastSeq: st.lastSeq,
+        source: "audit-log",
+      };
+    });
+    return json(res, 200, merged);
+  }
   if (url.pathname === "/api/anchors") return json(res, 200, readAnchors());
   if (url.pathname === "/api/verify") {
     const chainCheck = verifyChain();
@@ -258,30 +282,30 @@ const server = createServer(async (req: IncomingMessage, res: ServerResponse) =>
     req.on("close", () => sseClients.delete(res));
     return;
   }
-  if (req.method === "POST" && url.pathname === "/api/reset") {
-    // [2026-12-04] The destructive endpoint (wipes the demo log) requires a token once
-    // BLACKBOX_WRITE_TOKEN is set. spawn/prune stay open: they only add/retire a demo agent
-    // and the dashboard needs them mid-presentation.
+  if (url.pathname === "/api/reset" && req.method === "POST") {
+    // [2026-12-04] 410 on purpose: the audit log is append-only evidence. Resetting the chain
+    // state while the JSONL still holds old records would restart seq at 1 and corrupt every
+    // later verification. Demo state has its own endpoint below.
+    return json(res, 410, {
+      error: "audit log is append-only and cannot be reset; POST /api/demo/reset-policies to reset demo policies",
+    });
+  }
+  if (url.pathname === "/api/demo/reset-policies" && req.method === "POST") {
     const want = process.env.BLACKBOX_WRITE_TOKEN;
     if (want) {
       const got = req.headers["x-blackbox-token"];
       if (got !== want) return json(res, 401, { error: "missing or wrong x-blackbox-token" });
     }
-  }
-  if (url.pathname === "/api/reset" && req.method === "POST") {
-    chain = { seq: 0, lastHash: "0".repeat(64), epoch: [], epochIndex: 0 };
-    for (const a of AGENTS) {
-      a.policy = newPolicy(a.agentId, a.ensName);
-      a.verdicts = {}; a.intents = 0; a.lastDragBps = a.mode === "liar" ? 4000 : 5;
-    }
-    return json(res, 200, { ok: true });
+    resetDemoPolicies();
+    broadcast("revived", { agents: snapshotAgents() });
+    return json(res, 200, { ok: true, note: "policies reset; audit log untouched" });
   }
 
   if (url.pathname === "/api/fleet/spawn" && req.method === "POST") {
     if (AGENTS.filter((a) => !a.policy.retired).length >= MAX_FLEET) {
       return json(res, 409, { error: `fleet at max size (${MAX_FLEET})` });
     }
-    const a = spawnAgent("naive");
+    const a = spawnAgent();
     broadcast("fleet", { agents: snapshotAgents() });
     publishEns(snapshotAgents() as AgentSnapshot[], "spawn");
     return json(res, 200, { ok: true, agent: a.agentId, ensName: a.ensName });
@@ -412,10 +436,10 @@ server.listen(PORT, () => {
   console.log(`  audit seq: ${chain.seq}`);
   void loop();
 
-  const reviveMs = Number(process.env.BLACKBOX_REVIVE_MS ?? 0);
-  if (reviveMs > 0) {
-    setInterval(reviveAgents, reviveMs);
-    console.log(`[demo] policies revive every ${Math.round(reviveMs / 60000)} min (audit log untouched)`);
+  // [2026-12-04] No auto-resurrection: a retired agent is replaced by a new one (spawn on retire),
+  // so the fleet stays alive without rewriting anyone's state behind the judges' backs.
+  if (process.env.BLACKBOX_REVIVE_MS) {
+    console.log(`[demo] BLACKBOX_REVIVE_MS ignored (auto-revive removed; spawn-on-retire keeps the fleet alive)`);
   }
 });
 
