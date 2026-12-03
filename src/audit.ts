@@ -7,6 +7,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { merkleRoot, recordHash, canonicalJson } from "./merkle.js";
+import { anchorPayload } from "./report-payload.js";
 import type { AuditLine, AuditRecord, HcsAnchor } from "./types.js";
 
 const DATA_DIR = process.env.BLACKBOX_DATA_DIR ?? join(process.cwd(), "data");
@@ -156,6 +157,9 @@ export async function anchorEpoch(
     anchor.consensusTs = new Date().toISOString();
     anchor.status = "anchored";
     client.close();
+    // [2026-12-04] Sign the anchor *now*, not when someone downloads a receipt. The signature
+    // attests "this root was published to HCS at this sequence number" and cannot be minted later.
+    anchor.signature = await signAnchor(anchor);
   } catch (err) {
     anchor.status = "failed";
     anchor.error = err instanceof Error ? err.message.slice(0, 200) : String(err);
@@ -163,6 +167,21 @@ export async function anchorEpoch(
 
   appendAnchor(anchor);
   return anchor;
+}
+
+/** EIP-191 signature over the anchor payload, by the agent key (ENS_AGENT_PK). */
+async function signAnchor(a: HcsAnchor): Promise<HcsAnchor["signature"] | undefined> {
+  const pk = process.env.ENS_AGENT_PK as `0x${string}` | undefined;
+  if (!pk) return undefined;
+  try {
+    const { privateKeyToAccount } = await import("viem/accounts");
+    const account = privateKeyToAccount(pk);
+    const value = await account.signMessage({ message: anchorPayload(a) });
+    return { scheme: "eip191", signer: account.address, value };
+  } catch (err) {
+    console.error("[anchor] sign failed:", err instanceof Error ? err.message.slice(0, 120) : err);
+    return undefined;
+  }
 }
 
 export const paths = { LOG_PATH, ANCHOR_PATH, DATA_DIR };

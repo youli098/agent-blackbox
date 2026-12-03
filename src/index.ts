@@ -355,15 +355,13 @@ const server = createServer(async (req: IncomingMessage, res: ServerResponse) =>
   if (url.pathname === "/api/report") {
     // [2026-12-04] Signed audit receipt: record + Merkle proof + HCS anchor, signed by the agent key.
     // Anyone can check it offline with scripts/verify-report.ts (signature + tree + mirror node).
-    const pk = process.env.ENS_AGENT_PK as `0x${string}` | undefined;
-    if (!pk) return json(res, 503, { error: "report signing not configured (ENS_AGENT_PK)" });
     const q = Number(url.searchParams.get("seq") ?? 0);
     const anchorsAll = readAnchors();
     const newest = [...anchorsAll].reverse().find((a) => a.status === "anchored");
     const seq = Number.isFinite(q) && q > 0 ? q : newest?.lastSeq;
     if (!seq) return json(res, 409, { error: "no anchored record yet" });
     try {
-      const rep = await buildReport(seq, process.env.ENS_NAME ?? "blackboxagent.eth", pk);
+      const rep = await buildReport(seq, process.env.ENS_NAME ?? "blackboxagent.eth");
       const headers: Record<string, string> = {
         "content-type": "application/json; charset=utf-8",
         "cache-control": "no-store",

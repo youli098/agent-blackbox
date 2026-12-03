@@ -154,9 +154,10 @@ npx tsx scripts/verify-report.ts audit-receipt-<seq>.json --mirror
 ```
 
 It carries the record (claim vs real fill, verdict, policy before/after), the Merkle inclusion path,
-the Hedera HCS coordinates, and an EIP-191 signature by the **agent key**. The verifier checks the
-signature, rebuilds the tree from the epoch leaves, and — with `--mirror` — compares the root with
-the message published to HCS. No trust in our API, and no trust in the agent's own numbers.
+the Hedera HCS coordinates, and the **EIP-191 signature the agent key produced when that root was
+anchored** — not one minted at download time, so a later server compromise cannot fabricate a
+receipt. The verifier checks the tree, the inclusion path, that signature, and — with `--mirror` —
+compares the root with the message published to HCS.
 
 ## Invariants (things the code refuses to do)
 

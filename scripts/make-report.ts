@@ -3,8 +3,9 @@
 //
 //   npx tsx scripts/make-report.ts [seq] [-o out.json]
 //
-// The signing key defaults to ENS_AGENT_PK, else the local agent wallet file used in the demo.
-import { readFileSync, writeFileSync } from "node:fs";
+// No key is needed: the receipt carries the anchor signature that was written when the epoch root
+// was published to Hedera.
+import { writeFileSync } from "node:fs";
 import { buildReport } from "../src/report.js";
 import { readAnchors } from "../src/audit.js";
 
@@ -23,15 +24,9 @@ if (!seq) {
   seq = newest.lastSeq;
 }
 
-let pk = process.env.ENS_AGENT_PK as `0x${string}` | undefined;
-if (!pk) {
-  const file = process.env.ENS_WALLET_FILE ?? "D:/text/hackathon-submission/agent-wallet.json";
-  pk = JSON.parse(readFileSync(file, "utf8")).privateKey as `0x${string}`;
-}
-
-const rep = await buildReport(seq, process.env.ENS_NAME ?? "blackboxagent.eth", pk);
+const rep = await buildReport(seq, process.env.ENS_NAME ?? "blackboxagent.eth");
 writeFileSync(out, JSON.stringify(rep, null, 2));
 console.log(`wrote ${out}`);
-console.log(`  seq ${rep.record.seq}  epoch ${rep.epoch.index}  signer ${rep.signature.signer}`);
+console.log(`  seq ${rep.record.seq}  epoch ${rep.epoch.index}  signed by ${rep.anchor.signature?.signer ?? "(no signature on this anchor)"}`);
 console.log(`  root ${rep.epoch.root}`);
 console.log(`verify: npx tsx scripts/verify-report.ts ${out} --mirror`);

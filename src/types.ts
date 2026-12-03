@@ -92,6 +92,9 @@ export interface HcsAnchor {
   consensusTs?: string;
   status: "pending" | "anchored" | "failed";
   error?: string;
+  /** [2026-12-04] EIP-191 signature by the agent key over the published anchor payload,
+   *  produced at anchor time (not when a receipt is downloaded). */
+  signature?: { scheme: "eip191"; signer: string; value: string };
 }
 
 export interface AgentSpec {

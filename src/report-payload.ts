@@ -3,6 +3,12 @@
 
 import { canonicalJson } from "./merkle.js";
 
+export interface AnchorSignature {
+  scheme: "eip191";
+  signer: `0x${string}`;
+  value: `0x${string}`;
+}
+
 export interface SignedReport {
   version: 1;
   generatedAt: string;
@@ -17,26 +23,40 @@ export interface SignedReport {
     policyAfter: unknown;
   };
   epoch: { index: number; firstSeq: number; lastSeq: number; leaves: string[]; leafIndex: number; proof: string[]; root: string };
-  anchor: { topicId: string; sequenceNumber?: number; consensusTs?: string; status: string; root: string };
-  signature: { scheme: "eip191"; signer: `0x${string}`; value: `0x${string}` };
+  anchor: {
+    count: number;
+    topicId: string;
+    sequenceNumber?: number;
+    consensusTs?: string;
+    status: string;
+    root: string;
+    /** Signature produced when the root was published to HCS (not at download time). */
+    signature?: AnchorSignature;
+  };
 }
 
-export type UnsignedReport = Omit<SignedReport, "signature">;
-
-/** The exact string a verifier must re-create to check the signature. */
-export function signingPayload(r: UnsignedReport): string {
+/**
+ * Canonical anchor payload — the exact bytes the agent key signed at anchor time.
+ * A receipt carries the original signature; the record is bound to it by the Merkle proof.
+ */
+export function anchorPayload(a: {
+  epoch: number;
+  count: number;
+  firstSeq: number;
+  lastSeq: number;
+  root: string;
+  topicId: string;
+  seq?: number;
+  consensusTs?: string;
+}): string {
   return canonicalJson({
-    version: r.version,
-    agent: r.agent.name,
-    seq: r.record.seq,
-    hash: r.record.hash,
-    epoch: r.epoch.index,
-    epochRoot: r.epoch.root,
-    leaves: r.epoch.leaves,
-    proof: r.epoch.proof,
-    leafIndex: r.epoch.leafIndex,
-    topicId: r.anchor.topicId,
-    hcsSeq: r.anchor.sequenceNumber ?? null,
-    hcsConsensusTs: r.anchor.consensusTs ?? null,
+    epoch: a.epoch,
+    count: a.count,
+    firstSeq: a.firstSeq,
+    lastSeq: a.lastSeq,
+    root: a.root,
+    topicId: a.topicId,
+    hcsSeq: a.seq ?? null,
+    hcsConsensusTs: a.consensusTs ?? null,
   });
 }
