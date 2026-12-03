@@ -1,0 +1,41 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+ html,body{margin:0;background:#08090c;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#e8ecf4}
+ .wrap{width:1440px;height:960px;padding:64px 72px;box-sizing:border-box;
+   background:radial-gradient(1100px 620px at 12% 0%, #10151f 0%, #08090c 62%)}
+ .k{font-size:14px;letter-spacing:5px;color:#3ddc97}
+ h1{font-size:44px;margin:18px 0 6px;letter-spacing:-.5px}
+ .sub{color:#98a1b4;font-size:17px}
+ .panel{margin-top:34px;border:1px solid #1e2230;border-radius:14px;background:#0d1017;padding:26px 30px}
+ .row{display:flex;justify-content:space-between;gap:30px;padding:14px 0;border-bottom:1px dashed #191e29;font-size:19px}
+ .row:last-child{border-bottom:0}
+ .row .lbl{color:#8b93a7}
+ .mono{font-size:17px;color:#cfd6e6}
+ .ok{color:#3ddc97}
+ .call{margin-top:26px;background:#0a0c11;border:1px solid #1a1f2b;border-radius:12px;padding:22px 24px;font-size:15px;line-height:1.75;color:#9aa3b7}
+ .call b{color:#e8ecf4;font-weight:600}
+ .tag{display:inline-block;margin-top:22px;font-size:13px;color:#6f7789;letter-spacing:1.6px}
+</style></head><body>
+<div class="wrap">
+  <div class="k">IDENTITY LAYER</div>
+  <h1>blackboxagent.eth</h1>
+  <div class="sub">The agent's score is public and machine-readable. Anyone can re-read it without our API.</div>
+
+  <div class="panel">
+    <div class="row"><span class="lbl">namehash</span><span class="mono">0x15b757a3178d97648a637132efcf10f5c5c80d9665a599874a47af97e7a3a44f</span></div>
+    <div class="row"><span class="lbl">network</span><span class="mono">Ethereum Sepolia · ENSv2</span></div>
+    <div class="row"><span class="lbl">resolver</span><span class="mono">0x77F849…53B8 (PermissionedResolver proxy)</span></div>
+    <div class="row"><span class="lbl">read path</span><span class="mono">Universal Resolver 0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe</span></div>
+    <div class="row"><span class="lbl">blackbox:score</span><span class="mono ok">0.93</span></div>
+    <div class="row"><span class="lbl">blackbox:status</span><span class="mono">not set (agent active)</span></div>
+  </div>
+
+  <div class="call">
+    <b>resolve(</b> dnsEncode("blackboxagent.eth"), text(namehash, "blackbox:score") <b>)</b><br>
+    → 0.93<br><br>
+    <b>No API key. No trust in the operator.</b> The verifier recomputes the audit chain locally,
+    then reads the score straight off the resolver. If we lie, the name disagrees with the log.
+  </div>
+
+  <div class="tag">SRC/IDENTITY.TS · SEPOLIA RPC · LIVE READ, 2026-12-03</div>
+</div>
+</body></html>

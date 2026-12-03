@@ -8,7 +8,8 @@ import { createPublicClient, http, keccak256, toHex } from "viem";
 import { sepolia } from "viem/chains";
 
 const UNIVERSAL_RESOLVER = "0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe" as const;
-const SEPOLIA_RPC = process.env.SEPOLIA_RPC_URL ?? "https://rpc.sepolia.org";
+// rpc.sepolia.org answers 404 to eth_call; publicnode is the reliable default.
+const SEPOLIA_RPC = process.env.SEPOLIA_RPC_URL ?? "https://ethereum-sepolia-rpc.publicnode.com";
 
 export const ensClient = createPublicClient({ chain: sepolia, transport: http(SEPOLIA_RPC) });
 

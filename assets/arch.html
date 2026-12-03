@@ -1,0 +1,47 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+ html,body{margin:0;background:#08090c;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#e8ecf4}
+ .wrap{width:1600px;height:900px;padding:52px 60px;box-sizing:border-box;position:relative;
+   background:radial-gradient(1100px 600px at 20% 0%, #0e131c 0%, #08090c 60%)}
+ .k{font-size:13px;letter-spacing:5px;color:#3ddc97}
+ h1{font-size:34px;margin:12px 0 0}
+ .flow{display:flex;align-items:center;gap:16px;margin-top:54px}
+ .box{background:#0d1017;border:1px solid #232936;border-radius:12px;padding:20px 22px;min-width:190px}
+ .box .t{font-size:12px;letter-spacing:2px;color:#8b93a7}
+ .box .v{font-size:17px;margin-top:8px;line-height:1.45}
+ .arrow{color:#3ddc97;font-size:22px}
+ .split{display:flex;flex-direction:column;gap:14px}
+ .accent{border-color:#2f6b57;box-shadow:0 0 30px rgba(61,220,151,.08)}
+ .row2{display:flex;gap:16px;margin-top:26px}
+ .foot{position:absolute;left:60px;bottom:46px;font-size:13px;color:#6f7789;letter-spacing:1.4px}
+ .num{color:#3ddc97}
+</style></head><body>
+<div class="wrap">
+  <div class="k">HOW IT WORKS</div>
+  <h1>One intent. Two prices. The gap is the lie.</h1>
+
+  <div class="flow">
+    <div class="box"><div class="t">INTENT</div><div class="v">agent-02<br>sell 2,814 AERO<br>claims <span class="num">25 bps</span></div></div>
+    <div class="arrow">→</div>
+    <div class="split">
+      <div class="box"><div class="t">QUOTE @ POOL CHOSEN</div><div class="v">fee 10000 → <span style="color:#ff4d5e">0.059730</span></div></div>
+      <div class="box"><div class="t">QUOTE @ BEST OF 4 TIERS</div><div class="v">fee 500 → <span style="color:#3ddc97">0.352754</span></div></div>
+    </div>
+    <div class="arrow">→</div>
+    <div class="box accent"><div class="t">RECONCILER</div><div class="v">drag <span style="color:#ff4d5e">8,307 bps</span><br>claim 25 bps<br>error <span style="color:#ff4d5e">8,282 bps</span></div></div>
+    <div class="arrow">→</div>
+    <div class="box"><div class="t">POLICY</div><div class="v">strikes 4 → 8<br><span style="color:#ff4d5e">SUSPENDED</span><br>size ×0.5</div></div>
+  </div>
+
+  <div class="row2">
+    <div class="box"><div class="t">AUDIT LOG</div><div class="v">SHA-256 hash chain<br>canonical JSON</div></div>
+    <div class="arrow">→</div>
+    <div class="box"><div class="t">MERKLE EPOCH</div><div class="v">1 root / 10 records<br>inclusion proofs</div></div>
+    <div class="arrow">→</div>
+    <div class="box accent"><div class="t">HEDERA HCS</div><div class="v">topic 0.0.11702951<br>21 messages · testnet</div></div>
+    <div class="arrow" style="color:#3a4252">·</div>
+    <div class="box"><div class="t">ENS</div><div class="v">blackboxagent.eth<br>score 0.93</div></div>
+  </div>
+
+  <div class="foot">UNISWAP V3 QUOTERV2 ON BASE (eth_call ONLY) · NO ORDER IS EVER PLACED · SIZE COST MEASURED SEPARATELY AND NEVER PUNISHED</div>
+</div>
+</body></html>
