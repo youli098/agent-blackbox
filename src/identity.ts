@@ -77,8 +77,58 @@ export async function getRecord(name: string, key: string): Promise<string> {
   return Buffer.from(hex.slice(128, 128 + len * 2), "hex").toString("utf8");
 }
 
-/** Write path: ENSv2 PermissionedResolver proxy + agent key (roleBitmap QL).
- *  Wired on day 2 — see DESIGN.md 4.2 for the exact call sequence. */
-export async function setRecord(): Promise<never> {
-  throw new Error("setRecord: write path not wired yet (ENSv2 PermissionedResolver, see DESIGN.md 4.2)");
+// ── write path ────────────────────────────────────────────────────────────────
+// ENSv2 puts records behind a PermissionedResolver proxy. Three details cost us
+// a full day and are not in any doc we could find:
+//   1. setText's first argument is the DNS-encoded NAME BYTES, not the namehash.
+//   2. The proxy has no public `resolver(node)` — you keep the proxy address.
+//   3. Reading must go through the Universal Resolver; a direct proxy read
+//      returns an empty string even when the record is set.
+export const RESOLVER_PROXY = "0x77F849AcE42bd72216bcC1e7AB193aBB389053B8" as const;
+
+const SET_TEXT_ABI = [
+  {
+    name: "setText",
+    type: "function",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "name", type: "bytes" },
+      { name: "key", type: "string" },
+      { name: "value", type: "string" },
+    ],
+    outputs: [],
+  },
+] as const;
+
+export interface SetRecordOptions {
+  name?: string;         // default blackboxagent.eth
+  key: string;
+  value: string;
+  privateKey: `0x${string}`;
+  rpcUrl?: string;
+  proxy?: `0x${string}`;
+}
+
+/** Publish one text record. Returns the tx hash; throws on revert. */
+export async function setRecord(opts: SetRecordOptions): Promise<{ txHash: `0x${string}`; resolver: `0x${string}` }> {
+  const { privateKeyToAccount } = await import("viem/accounts");
+  const { createWalletClient } = await import("viem");
+
+  const rpc = opts.rpcUrl ?? SEPOLIA_RPC;
+  const name = opts.name ?? "blackboxagent.eth";
+  const proxy = (opts.proxy ?? (process.env.ENS_RESOLVER_PROXY as `0x${string}` | undefined) ?? RESOLVER_PROXY) as `0x${string}`;
+
+  const account = privateKeyToAccount(opts.privateKey);
+  const wallet = createWalletClient({ account, chain: sepolia, transport: http(rpc) });
+
+  // Simulate first: a revert here is free, a revert after broadcast costs gas.
+  const { request } = await ensClient.simulateContract({
+    address: proxy,
+    abi: SET_TEXT_ABI,
+    functionName: "setText",
+    args: [dnsEncode(name), opts.key, opts.value],
+    account,
+  });
+  const txHash = await wallet.writeContract(request);
+  return { txHash, resolver: proxy };
 }
