@@ -4,7 +4,7 @@
 // record is still complete and the anchor is marked pending — the dashboard
 // says so honestly instead of pretending.
 
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { merkleRoot, recordHash, canonicalJson } from "./merkle.js";
 import type { AuditLine, AuditRecord, HcsAnchor } from "./types.js";
@@ -88,9 +88,19 @@ export function epochRoot(hashes: string[]): string {
   return merkleRoot(hashes);
 }
 
-export function appendAnchor(anchor: HcsAnchor): void {
+export function writeAnchors(anchors: HcsAnchor[]): void {
   if (!existsSync(DATA_DIR)) mkdirSync(DATA_DIR, { recursive: true });
-  appendFileSync(ANCHOR_PATH, JSON.stringify(anchor) + "\n", "utf8");
+  const body = anchors.map((a) => JSON.stringify(a)).join("\n");
+  writeFileSync(ANCHOR_PATH, body ? body + "\n" : "", "utf8");
+}
+
+/** Upsert by epoch: a retried anchor replaces the pending one instead of
+ *  leaving two contradictory rows in the log. */
+export function appendAnchor(anchor: HcsAnchor): void {
+  const all = readAnchors().filter((a) => a.epoch !== anchor.epoch);
+  all.push(anchor);
+  all.sort((a, b) => a.epoch - b.epoch);
+  writeAnchors(all);
 }
 
 export function readAnchors(): HcsAnchor[] {
@@ -156,3 +166,24 @@ export async function anchorEpoch(
 }
 
 export const paths = { LOG_PATH, ANCHOR_PATH, DATA_DIR };
+
+/**
+ * Retry anchors that were written before HCS credentials existed.
+ * Without this, a demo that starts without keys keeps a "pending" scar in the
+ * audit trail forever, which looks like a bug to anyone clicking Verify.
+ */
+export async function retryPendingAnchors(epochSize: number): Promise<HcsAnchor[]> {
+  const anchors = readAnchors();
+  const retried: HcsAnchor[] = [];
+  if (!process.env.HEDERA_TOPIC_ID) return retried;
+
+  const lines = readAllLines();
+  for (const a of anchors) {
+    if (a.status === "anchored") continue;
+    const epochLines = lines.filter((l) => l.record.seq >= a.firstSeq && l.record.seq <= a.lastSeq);
+    if (epochLines.length === 0) continue;
+    const fresh = await anchorEpoch(a.epoch, epochLines.map((l) => l.hash), a.firstSeq, a.lastSeq);
+    retried.push(fresh);
+  }
+  return retried;
+}

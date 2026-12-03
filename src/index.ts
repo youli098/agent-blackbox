@@ -15,6 +15,7 @@ import { reconcile } from "./reconcile.js";
 import { applyVerdict, newPolicy } from "./policy.js";
 import {
   loadChainState, appendRecord, anchorEpoch, readAllLines, readAnchors, verifyChain,
+  retryPendingAnchors,
 } from "./audit.js";
 import type { AgentMode, AgentPolicy, Reconciliation, Intent, QuotePoint, HcsAnchor } from "./types.js";
 
@@ -200,6 +201,12 @@ async function loop(): Promise<void> {
 
 server.listen(PORT, () => {
   console.log(`Agent Black Box on http://localhost:${PORT}`);
+  void retryPendingAnchors(EPOCH).then((r) => {
+    if (r.length) {
+      console.log(`[anchor] retried ${r.length} pending epoch(s)`);
+      for (const a of r) broadcast("anchor", a);
+    }
+  });
   console.log(`  agents: ${AGENTS.map((a) => `${a.agentId}(${a.mode})`).join(", ")}`);
   console.log(`  audit seq: ${chain.seq}`);
   void loop();
