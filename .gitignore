@@ -40,3 +40,11 @@ data-dist/
 *.tmp
 .cache/
 tmp/
+
+# ===== 工作草稿 / 素材中间产物（不入库）=====
+DESIGN.md.bak_*
+design-*.md.bak*
+assets/.work/
+assets/raw/
+assets/edl_test.json
+assets/*.wav

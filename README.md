@@ -4,12 +4,31 @@
 
 Built for [ETHGlobal Agentic Markets](https://ethglobal.com/events/agenticmarkets) (Dec 3–6, 2026).
 
-> **Build disclosure.** This project was written on 2026-12-03, starting a few hours before the
-> official kickoff (17:00 UTC). The design document, project scaffolding and the first working
-> implementation therefore carry commit timestamps slightly earlier than the event start.
-> Everything here is original work written for this event — no fork, no third-party project code,
-> no pre-existing product. Development continues through the hackathon; the commit log shows what
-> landed after kickoff.
+> **Build timeline — pre-existing vs built during the event.**
+> Kickoff was **2026-12-03 17:00 UTC (12-04 01:00 Beijing)**. This repository is submitted under the
+> **continuity** option: it documents exactly what existed before the event and what was added
+> during it. The first ten commits (`2449ea2` … `dcea43a`, all 2026-12-03 18:20–20:08 Beijing =
+> 10:20–12:08 UTC) are **pre-kickoff**: the design document, the scaffolding, the Uniswap quote
+> layer, the audit/policy core and the ENS write path. Everything after kickoff is listed below and
+> is distinguishable by commit timestamp; the commit log is the diff between the two.
+>
+> No fork, no third-party project code, no pre-existing product was carried in. The design,
+> the code and the assets are original work written for this submission. AI assistance is
+> disclosed in [`AI_USAGE.md`](./AI_USAGE.md) — required reading before judging the code.
+
+### Built during the event (post-kickoff)
+
+| Date (Beijing) | Commit | What |
+|---|---|---|
+| 12-04 01:00+ | _see `git log` after kickoff_ | continuity docs, AI-usage disclosure, Uniswap feedback, and the event-time features that follow |
+
+### Partner integrations — exact pointers
+
+| Partner | What we use | Where |
+|---|---|---|
+| **Uniswap Foundation** | v3 QuoterV2 on Base, all four fee tiers, best-route selection | `src/market.ts` (`QUOTER_V2 = 0x3d4e44…5B76a`, `quoteBest()`); feedback in [`FEEDBACK.md`](./FEEDBACK.md) |
+| **ENS** | agent identity: `blackboxagent.eth` on ENSv2 (Sepolia), resolver records read via Universal Resolver | `src/identity.ts`, `scripts/ens-*.ts`, `DESIGN.md §4` |
+| **Hedera** | per-epoch Merkle roots to HCS (topic `0.0.11702951` on testnet), best-effort anchoring | `src/audit.ts` (`anchorEpoch`), `DESIGN.md §7` |
 
 
 ---
