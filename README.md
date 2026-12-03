@@ -118,10 +118,13 @@ measured on Sepolia:
 - We do hold `SET_SUBREGISTRY` and `SET_RESOLVER` on the **name token**, so pointing children at a
   registry we control is allowed — but deploying that registry through `VerifiableFactory`
   (`deployProxy`, impl `0x9BD8…`) reverts at `create2`/`initialize` with empty data, including in a
-  real transaction (52k gas, status reverted). Bisect result: the same factory deploys a clone
-  fine with **empty** init data (`0x`) and reverts with any non-empty data — so the failure is
-  isolated to the implementation `initialize()` inside the clone, not to `create2`. Repro scripts:
-  `scripts/ens-fleet-setup.ts`, `scripts/ens-fleet-probe.ts`, `scripts/probe-*`.
+  real transaction (52k gas, status reverted). Bisect: the factory deploys a clone fine with
+  **empty** init data and reverts with any non-empty data; calling `initialize` on the clone via the
+  proxy fallback also reverts. Root cause found: the address the registry reports as the
+  subregistry (`0x9BD8…`) answers `getState`/`hasRoles`/`register` but **does not expose
+  `initialize(address,uint256)`** — it is a shared registry, not a deployable `UserRegistry`
+  implementation, so the "deploy your own subregistry" route has no usable implementation.
+  Repro: `scripts/ens-fleet-setup2.ts`, `scripts/probe-impl-init.ts`, `scripts/probe-*`.
 
 So the fleet is currently expressed as **records on the parent name** (`blackbox:score`,
 `blackbox:status`, `agent-0N.*` once subnames land), plus real on-chain policy state in the audit
