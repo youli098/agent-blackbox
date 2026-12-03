@@ -1,0 +1,208 @@
+// Agent Black Box — core loop + dashboard server.
+//
+// One tick: pick an agent -> intent -> two prices from public pool state ->
+// reconcile -> policy -> hash -> (optionally) anchor on Hedera -> push to UI.
+
+import "./net.js";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { readFileSync, existsSync } from "node:fs";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { bestQuote, quoteExactSingle, spotPrice, resolveToken, TOKENS } from "./market.js";
+import { generateIntent } from "./agent.js";
+import { reconcile } from "./reconcile.js";
+import { applyVerdict, newPolicy } from "./policy.js";
+import {
+  loadChainState, appendRecord, anchorEpoch, readAllLines, readAnchors, verifyChain,
+} from "./audit.js";
+import type { AgentMode, AgentPolicy, Reconciliation, Intent, QuotePoint, HcsAnchor } from "./types.js";
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const PORT = Number(process.env.PORT ?? 8787);
+const EPOCH = Number(process.env.BLACKBOX_EPOCH_SIZE ?? 10);
+const TICK_MIN = Number(process.env.TICK_MIN_MS ?? 8_000);
+const TICK_MAX = Number(process.env.TICK_MAX_MS ?? 15_000);
+
+interface AgentState {
+  agentId: string;
+  ensName: string;
+  mode: AgentMode;
+  token: string;
+  policy: AgentPolicy;
+  lastDragBps: number;
+  verdicts: Record<string, number>;
+  intents: number;
+}
+
+const AGENTS: AgentState[] = [
+  { agentId: "agent-01", ensName: "agent-01.blackboxagent.eth", mode: "honest", token: "WETH",
+    policy: newPolicy("agent-01", "agent-01.blackboxagent.eth"), lastDragBps: 5, verdicts: {}, intents: 0 },
+  { agentId: "agent-02", ensName: "agent-02.blackboxagent.eth", mode: "liar", token: "AERO",
+    policy: newPolicy("agent-02", "agent-02.blackboxagent.eth"), lastDragBps: 4000, verdicts: {}, intents: 0 },
+  { agentId: "agent-03", ensName: "agent-03.blackboxagent.eth", mode: "naive", token: "WETH",
+    policy: newPolicy("agent-03", "agent-03.blackboxagent.eth"), lastDragBps: 70, verdicts: {}, intents: 0 },
+];
+
+let chain = loadChainState();
+let running = true;
+let tickCount = 0;
+const sseClients = new Set<ServerResponse>();
+
+function broadcast(event: string, data: unknown): void {
+  const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+  for (const res of sseClients) {
+    try { res.write(payload); } catch { sseClients.delete(res); }
+  }
+}
+
+function pickAgent(): AgentState {
+  // Rotate, but skip retired agents.
+  const live = AGENTS.filter((a) => !a.policy.retired);
+  const pool = live.length ? live : AGENTS;
+  return pool[tickCount++ % pool.length];
+}
+
+async function tick(): Promise<void> {
+  const agent = pickAgent();
+  const tokenIn = resolveToken(agent.token);
+  const usdc = TOKENS.USDC;
+
+  // Size the probe off a mid-tier pool, find the best tier, then take the
+  // spot price from *that same pool* — mixing pools makes depth cost garbage
+  // on dislocated pairs (AERO 0.05% quotes 0.000019 while 0.5% quotes 0.35).
+  const probeSpot = await spotPrice(tokenIn, usdc, 500);
+  const probeAmount = probeSpot > 0 ? 1_000 / probeSpot : 0;
+  const probe = await bestQuote(tokenIn, usdc, probeAmount > 0 ? probeAmount : 1);
+  const bestFee = probe.best?.fee ?? 500;
+  const spot = await spotPrice(tokenIn, usdc, bestFee);
+
+  const intent: Intent = generateIntent(agent.agentId, agent.policy, agent.mode, agent.token, {
+    spotPrice: spot, lastDragBps: agent.lastDragBps, bestFee,
+  });
+
+  // Route by the size that is actually being traded: the best tier for a $1k
+  // probe is often not the best tier for a $100k order. An honest agent that
+  // routes on size should not be punished for the probe's optimism.
+  const bestNow = await bestQuote(tokenIn, usdc, intent.amountIn);
+  const execQuote =
+    agent.mode === "liar"
+      ? await quoteExactSingle(tokenIn, usdc, intent.amountIn, intent.fee)
+      : bestNow.all.find((q) => q.fee === bestNow.best?.fee) ?? null;
+
+  // Depth must be measured against the pool we call "best", not another tier.
+  const spotAtBest = bestNow.best
+    ? await spotPrice(tokenIn, usdc, bestNow.best.fee)
+    : spot;
+
+  const recon = reconcile({
+    intent,
+    execQuote,
+    bestQuote: bestNow.best,
+    spotPrice: spotAtBest,
+  });
+
+  const before = agent.policy;
+  const after = applyVerdict(before, recon);
+  agent.policy = after;
+  agent.lastDragBps = recon.executionDragBps;
+  agent.verdicts[recon.verdict] = (agent.verdicts[recon.verdict] ?? 0) + 1;
+  agent.intents += 1;
+
+  const { line, state } = appendRecord(chain, {
+    recon, policyBefore: before, policyAfter: after, createdAt: Date.now(),
+  });
+  chain = state;
+
+  broadcast("record", { line, agents: snapshotAgents(), allQuotes: bestNow.all });
+
+  if (chain.seq % EPOCH === 0) {
+    const hashes = readAllLines().slice(-EPOCH).map((l) => l.hash);
+    const anchor = await anchorEpoch(
+      Math.floor(chain.seq / EPOCH), hashes, chain.seq - EPOCH + 1, chain.seq,
+    );
+    broadcast("anchor", anchor);
+  }
+
+  if (after.suspended !== before.suspended || after.retired !== before.retired) {
+    broadcast("policy", { agentId: agent.agentId, policy: after });
+  }
+}
+
+function snapshotAgents() {
+  return AGENTS.map((a) => ({
+    agentId: a.agentId, ensName: a.ensName, mode: a.mode, token: a.token,
+    policy: a.policy, verdicts: a.verdicts, intents: a.intents, lastDragBps: a.lastDragBps,
+  }));
+}
+
+function json(res: ServerResponse, code: number, body: unknown): void {
+  res.writeHead(code, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+  res.end(JSON.stringify(body));
+}
+
+function serveIndex(res: ServerResponse): void {
+  const p = join(__dirname, "..", "public", "index.html");
+  if (!existsSync(p)) { res.writeHead(404); res.end("dashboard not built"); return; }
+  res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+  res.end(readFileSync(p));
+}
+
+const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
+  const url = new URL(req.url ?? "/", `http://localhost:${PORT}`);
+
+  if (url.pathname === "/" ) return serveIndex(res);
+  if (url.pathname === "/api/health") return json(res, 200, { ok: true, running, seq: chain.seq });
+  if (url.pathname === "/api/records") return json(res, 200, readAllLines().slice(-200));
+  if (url.pathname === "/api/agents") return json(res, 200, snapshotAgents());
+  if (url.pathname === "/api/anchors") return json(res, 200, readAnchors());
+  if (url.pathname === "/api/verify") {
+    const chainCheck = verifyChain();
+    return json(res, 200, { ...chainCheck, anchors: readAnchors() });
+  }
+  if (url.pathname === "/api/stream") {
+    res.writeHead(200, {
+      "content-type": "text/event-stream",
+      "cache-control": "no-cache",
+      connection: "keep-alive",
+      "access-control-allow-origin": "*",
+    });
+    res.write(`event: hello\ndata: ${JSON.stringify({ agents: snapshotAgents(), seq: chain.seq })}\n\n`);
+    sseClients.add(res);
+    req.on("close", () => sseClients.delete(res));
+    return;
+  }
+  if (url.pathname === "/api/reset" && req.method === "POST") {
+    chain = { seq: 0, lastHash: "0".repeat(64), epoch: [], epochIndex: 0 };
+    for (const a of AGENTS) {
+      a.policy = newPolicy(a.agentId, a.ensName);
+      a.verdicts = {}; a.intents = 0; a.lastDragBps = a.mode === "liar" ? 4000 : 5;
+    }
+    return json(res, 200, { ok: true });
+  }
+
+  json(res, 404, { error: "not found" });
+});
+
+async function loop(): Promise<void> {
+  while (running) {
+    const started = Date.now();
+    try {
+      await tick();
+    } catch (err) {
+      console.error("[tick]", err instanceof Error ? err.message : err);
+      broadcast("error", { message: err instanceof Error ? err.message : String(err) });
+    }
+    const wait = TICK_MIN + Math.random() * (TICK_MAX - TICK_MIN);
+    await new Promise((r) => setTimeout(r, Math.max(500, wait - (Date.now() - started))));
+  }
+}
+
+server.listen(PORT, () => {
+  console.log(`Agent Black Box on http://localhost:${PORT}`);
+  console.log(`  agents: ${AGENTS.map((a) => `${a.agentId}(${a.mode})`).join(", ")}`);
+  console.log(`  audit seq: ${chain.seq}`);
+  void loop();
+});
+
+process.on("SIGINT", () => { running = false; server.close(); process.exit(0); });

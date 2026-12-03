@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Agent Black Box — live execution audit</title>
+<style>
+  :root{
+    --bg:#08090c; --panel:#0f1116; --line:#1e2230; --txt:#e8ecf4; --dim:#8b93a7;
+    --ok:#3ddc97; --warn:#f5c451; --liar:#ff8a3d; --severe:#ff4d5e; --unv:#6b7280;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);font-family:var(--mono);font-size:14px}
+  header{padding:18px 22px;border-bottom:1px solid var(--line);display:flex;align-items:baseline;gap:14px}
+  header h1{margin:0;font-size:17px;letter-spacing:.5px}
+  header .sub{color:var(--dim);font-size:12px}
+  main{padding:18px 22px;display:grid;grid-template-columns:1.4fr 1fr;gap:16px}
+  @media(max-width:1000px){main{grid-template-columns:1fr}}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}
+  .panel h2{margin:0 0 10px;font-size:12px;letter-spacing:1.4px;color:var(--dim);font-weight:600;text-transform:uppercase}
+  .prices{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}
+  .price{background:#0b0d12;border:1px solid var(--line);border-radius:8px;padding:10px}
+  .price .k{color:var(--dim);font-size:11px}
+  .price .v{font-size:19px;margin-top:4px}
+  .big{font-size:40px;line-height:1.1;margin:6px 0}
+  .row{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px dashed #161a24}
+  .row:last-child{border-bottom:0}
+  .dim{color:var(--dim)}
+  .ok{color:var(--ok)} .warn{color:var(--warn)} .liar{color:var(--liar)} .severe{color:var(--severe)} .unverifiable{color:var(--unv)}
+  .agent{border:1px solid var(--line);border-radius:8px;padding:10px;margin-bottom:8px;background:#0b0d12}
+  .agent .top{display:flex;justify-content:space-between;align-items:center}
+  .badge{padding:2px 7px;border-radius:999px;font-size:11px;border:1px solid currentColor}
+  .timeline{display:flex;gap:3px;margin-top:8px}
+  .cell{height:16px;flex:1;border-radius:3px;background:#1a1f2b}
+  table{width:100%;border-collapse:collapse;font-size:12px}
+  th,td{text-align:left;padding:6px 4px;border-bottom:1px solid #151922}
+  th{color:var(--dim);font-weight:500}
+  .scroll{max-height:420px;overflow:auto}
+  footer{position:sticky;bottom:0;background:#0a0c11;border-top:1px solid var(--line);padding:8px 22px;color:var(--dim);font-size:12px;display:flex;gap:18px;align-items:center}
+  button{background:#151a24;color:var(--txt);border:1px solid #2a3244;border-radius:6px;padding:5px 10px;font-family:var(--mono);cursor:pointer}
+  button:hover{border-color:#3d4a66}
+</style>
+</head>
+<body>
+<header>
+  <h1>Agent Black Box</h1>
+  <span class="sub">a flight recorder for autonomous traders · real Uniswap v3 quotes on Base</span>
+  <span class="sub" id="status">connecting…</span>
+</header>
+
+<main>
+  <section class="panel">
+    <h2>Latest intent</h2>
+    <div id="latest" class="dim">waiting for first tick…</div>
+    <h2 style="margin-top:18px">Audit log</h2>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>seq</th><th>agent</th><th>pool</th><th>claimed</th><th>actual</th><th>error</th><th>verdict</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Agents</h2>
+    <div id="agents"></div>
+    <h2 style="margin-top:16px">Anchors (Hedera HCS)</h2>
+    <div id="anchors" class="dim" style="font-size:12px">none yet</div>
+  </section>
+</main>
+
+<footer>
+  <span id="chain">chain: —</span>
+  <span id="root">root: —</span>
+  <button id="verify">Verify chain</button>
+  <button id="reset">Reset demo</button>
+  <span id="verifyOut"></span>
+</footer>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const fmt = (x, d = 4) => (x === undefined || x === null || Number.isNaN(x)) ? '—' : Number(x).toFixed(d);
+let records = [];
+
+function verdictColor(v) {
+  return ({ok:'ok',warn:'warn',liar:'liar',severe:'severe'})[v] || 'unverifiable';
+}
+
+function renderLatest(rec) {
+  const r = rec.recon;
+  const drag = r.executionDragBps, claim = r.quotedSlippageBps, err = r.predictionErrorBps;
+  $('#latest').innerHTML = `
+    <div class="row"><span class="dim">agent</span><span>${r.agentId}</span></div>
+    <div class="prices">
+      <div class="price"><div class="k">P_exec (pool chosen)</div><div class="v">${fmt(r.pExec, 6)}</div></div>
+      <div class="price"><div class="k">P_best (best pool now)</div><div class="v">${fmt(r.pBest, 6)}</div></div>
+      <div class="price"><div class="k">P_spot (slot0 mid)</div><div class="v">${fmt(r.pSpot, 6)}</div></div>
+    </div>
+    <div class="row"><span class="dim">claimed slippage</span><span>${fmt(claim, 1)} bps</span></div>
+    <div class="row"><span class="dim">actual execution drag</span><span class="${drag > 100 ? 'severe' : 'ok'}">${fmt(drag, 1)} bps</span></div>
+    <div class="row"><span class="dim">depth cost at best pool (not punished)</span><span>${fmt(r.depthCostBps, 1)} bps</span></div>
+    <div class="big ${verdictColor(r.verdict)}">${fmt(err, 0)} bps error</div>
+    <div class="${verdictColor(r.verdict)}">${r.verdict.toUpperCase()} — ${r.reason}</div>
+    <div class="dim" style="margin-top:6px">pool fee tier chosen: ${(rec.recon.bestFee >= 0 ? rec.recon.bestFee : '—')} vs best ${rec.recon.bestFee}</div>
+  `;
+}
+
+function renderRows() {
+  $('#rows').innerHTML = records.slice().reverse().map((l) => {
+    const r = l.record.recon;
+    return `<tr>
+      <td>${l.record.seq}</td>
+      <td>${r.agentId}</td>
+      <td>${r.bestFee}</td>
+      <td>${fmt(r.quotedSlippageBps, 1)}</td>
+      <td>${fmt(r.executionDragBps, 1)}</td>
+      <td class="${verdictColor(r.verdict)}">${fmt(r.predictionErrorBps, 0)}</td>
+      <td class="${verdictColor(r.verdict)}">${r.verdict}</td>
+    </tr>`;
+  }).join('');
+}
+
+function renderAgents(agents) {
+  $('#agents').innerHTML = agents.map((a) => {
+    const p = a.policy;
+    const state = p.retired ? 'RETIRED' : p.suspended ? 'SUSPENDED' : 'ACTIVE';
+    const cls = p.retired ? 'unverifiable' : p.suspended ? 'severe' : 'ok';
+    const vs = a.verdicts || {};
+    return `<div class="agent">
+      <div class="top">
+        <b>${a.agentId}</b>
+        <span class="badge ${cls}">${state}</span>
+      </div>
+      <div class="dim" style="font-size:11px;margin-top:2px">${a.ensName} · ${a.mode}</div>
+      <div class="row" style="font-size:12px"><span class="dim">strikes</span><span>${p.strikes}</span></div>
+      <div class="row" style="font-size:12px"><span class="dim">size multiplier</span><span>${p.sizeMultiplier.toFixed(2)}×</span></div>
+      <div class="row" style="font-size:12px"><span class="dim">ok / warn / liar / severe</span>
+        <span>${vs.ok||0} / ${vs.warn||0} / ${vs.liar||0} / ${vs.severe||0}</span></div>
+      <div class="timeline">${(vs.severe ? '<div class="cell"></div>'.repeat(Math.min(vs.severe, 10)) : '')}</div>
+    </div>`;
+  }).join('');
+}
+
+async function loadHistory() {
+  const [recs, agents, anchors] = await Promise.all([
+    fetch('/api/records').then(r => r.json()),
+    fetch('/api/agents').then(r => r.json()),
+    fetch('/api/anchors').then(r => r.json()),
+  ]);
+  records = recs;
+  renderRows();
+  renderAgents(agents);
+  if (records.length) renderLatest(records[records.length - 1]);
+  renderAnchors(anchors);
+}
+
+function renderAnchors(anchors) {
+  if (!anchors.length) return;
+  $('#anchors').innerHTML = anchors.slice(-6).map((a) =>
+    `<div class="row"><span>#${a.epoch} seq ${a.firstSeq}-${a.lastSeq}</span>
+     <span class="${a.status === 'anchored' ? 'ok' : a.status === 'failed' ? 'severe' : 'dim'}">${a.status}</span></div>
+     <div class="dim" style="font-size:10px;word-break:break-all">${a.root}</div>`
+  ).join('');
+}
+
+function connect() {
+  const es = new EventSource('/api/stream');
+  es.addEventListener('hello', (e) => {
+    const d = JSON.parse(e.data);
+    $('#status').textContent = `connected · seq ${d.seq}`;
+    renderAgents(d.agents);
+  });
+  es.addEventListener('record', (e) => {
+    const d = JSON.parse(e.data);
+    records.push(d.line);
+    renderRows();
+    renderLatest(d.line);
+    renderAgents(d.agents);
+    $('#chain').textContent = `chain: ${records.length} records`;
+  });
+  es.addEventListener('anchor', (e) => {
+    const a = JSON.parse(e.data);
+    fetch('/api/anchors').then(r => r.json()).then(renderAnchors);
+  });
+  es.onerror = () => { $('#status').textContent = 'reconnecting…'; };
+}
+$('#verify').onclick = async () => {
+  const r = await fetch('/api/verify').then(x => x.json());
+  $('#verifyOut').innerHTML = r.ok
+    ? `<span class="ok">chain intact · ${r.count} records · root ${r.root.slice(0,12)}…</span>`
+    : `<span class="severe">BROKEN at seq ${r.brokenAt}</span>`;
+};
+$('#reset').onclick = async () => {
+  await fetch('/api/reset', { method: 'POST' });
+  location.reload();
+};
+loadHistory().then(connect);
+</script>
+</body>
+</html>

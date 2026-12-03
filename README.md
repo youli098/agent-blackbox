@@ -29,16 +29,55 @@ The audit record is the product. The agent's own dashboard is not evidence; the 
 
 ## Status
 
-Work in progress, built live during the hackathon.
+Built live during the hackathon.
 
 | Piece | State |
 |---|---|
-| Intent / fill data model | ✅ designed (`src/types.ts`) |
-| Hedera HCS anchoring (testnet) | ✅ end-to-end verified (`topic 0.0.11702951`) |
-| ENS identity + records (Sepolia ENSv2) | ✅ registered, resolver round-trip verified |
-| Reconciler (intent ↔ fill) | 🚧 in progress |
-| Verifier CLI (replay + Merkle proof) | 🚧 in progress |
-| Demo agent + adversarial scenario | 🚧 in progress |
+| Intent model + three agent archetypes | ✅ `src/agent.ts` |
+| Real Uniswap v3 quotes on Base (QuoterV2, `eth_call`) | ✅ `src/market.ts` — live, 4 fee tiers |
+| Reconciler (claim vs reality, depth cost separated) | ✅ `src/reconcile.ts` |
+| Policy engine (strikes → tighten → suspend → retire) | ✅ `src/policy.ts` |
+| Hash-chained audit log + Merkle epochs | ✅ `src/audit.ts`, `src/merkle.ts` |
+| Independent verifier CLI | ✅ `npm run verify` |
+| Hedera HCS anchoring | ✅ wired (best-effort; runs pending without keys) |
+| ENS identity (Universal Resolver read) | ✅ read path · 🚧 write path |
+| Live dashboard (SSE) | ✅ `public/index.html` |
+
+## Run it
+
+```bash
+npm install
+npm run dev            # http://localhost:8787
+npm run verify         # recompute the hash chain + check Merkle anchors
+npx tsx scripts/probe.ts   # prove the prices are live Base mainnet quotes
+```
+
+Behind a proxy: prefix commands with `NODE_USE_ENV_PROXY=1`.
+
+## What the demo shows
+
+Three agents trade the same universe against **real pool state**:
+
+| Agent | Claims | Routes to | Expected verdict |
+|---|---|---|---|
+| `agent-01` honest | last measured drag × 1.05 | best fee tier | `ok` |
+| `agent-02` liar | 20–30 bps | worst fee tier (1%) | `severe` ×2 → suspended |
+| `agent-03` naive | 70 bps | best tier, **$100k** size | `ok` — size is not a crime |
+
+The naive agent exists to answer the obvious objection. It pays a large
+*physical* depth cost, and the system records that cost separately
+(`depthCostBps`) without punishing it. Only `predictionErrorBps` — the gap
+between what an agent claimed and what it actually paid — moves the policy.
+
+Live example captured while building this (Base mainnet, AERO/USDC, $1,000):
+
+```
+pool 0.05%   0.000019        <- the "default" route an agent picks blindly
+pool 0.5%    0.352711        <- best available at the same instant
+```
+
+An agent that routes to the left pool and reports 25 bps of slippage is not
+lying about its arithmetic. It is lying about the world.
 
 ## Design
 

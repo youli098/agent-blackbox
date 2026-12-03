@@ -31,6 +31,10 @@ Thumbs.db
 .idea/
 *.swp
 
+# ===== 运行产物 =====
+data/
+data-dist/
+
 # ===== 日志 / 临时产物 =====
 *.log
 *.tmp

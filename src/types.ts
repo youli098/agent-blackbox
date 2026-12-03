@@ -1,69 +1,103 @@
-// Domain types for the agent black-box.
-// An "intent" is what the agent wants to do. An "execution" is what actually
-// happened, recorded twice: once on the primary path, once on the shadow path.
+// Domain types for Agent Black Box (v3 — real AMM quote reconciliation).
+//
+// The agent does not get to report its own slippage. We price the same intent
+// twice from public pool state: at the pool it chose (pExec) and at the best
+// pool available at that instant (pBest). The gap is execution loss that no
+// dashboard can hide.
 
-export type Side = "buy" | "sell";
+export type Verdict = "ok" | "warn" | "liar" | "severe" | "unverifiable";
+export type AgentMode = "honest" | "liar" | "naive";
 
 /** What an autonomous agent proposes, before any order is placed. */
 export interface Intent {
   id: string;
   agentId: string;
-  symbol: string;          // e.g. "SOL-USDT"
-  side: Side;
-  notionalUsd: number;     // size in USD
-  /** The agent's own expectation, which we will hold it accountable for. */
-  expectedPrice: number;   // price the agent believes it will get
-  maxSlippageBps: number;  // agent-declared tolerance
-  rationale: string;       // free-form, stored for the audit trail
-  createdAt: number;       // epoch ms
+  tokenIn: string;          // symbol, e.g. "WETH"
+  tokenOut: string;         // symbol, e.g. "USDC"
+  amountIn: number;         // human units of tokenIn
+  fee: number;              // pool fee tier the agent chose (100 = 0.01%)
+  quotedSlippageBps: number; // the agent's own promise — this is what we test
+  expectedPrice: number;     // price the agent claims it expects
+  createdAt: number;
+  rationale?: string;
 }
 
-/** One path's outcome. Primary and shadow both produce one of these. */
-export interface Execution {
-  intentId: string;
-  path: "primary" | "shadow";
-  filledPrice: number;
-  filledQty: number;
-  slippageBps: number;     // signed: negative = worse than expected
-  latencyMs: number;
-  feeUsd: number;
-  ok: boolean;
+/** One pricing path for the same intent. */
+export interface QuotePoint {
+  fee: number;
+  amountOut: number;        // human units of tokenOut
+  price: number;            // tokenOut per tokenIn
+  sqrtPriceX96After: string;
+  ticksCrossed: number;
+  gasEstimate: string;
+  status: "ok" | "unavailable";
   error?: string;
-  executedAt: number;
 }
 
-/** The diff between the two paths, and what we decided to do about it. */
+/** The verdict for one intent. */
 export interface Reconciliation {
   intentId: string;
-  /** Price gap between primary and shadow, in bps. */
-  priceDivergenceBps: number;
-  /** How far primary execution missed the agent's own expectation, in bps. */
-  expectationMissBps: number;
-  /** True if the primary fill was materially worse than the shadow fill. */
-  executionDrag: boolean;
-  verdict: "ok" | "warn" | "tighten" | "suspend";
+  agentId: string;
+  pExec: number;
+  pBest: number;
+  pSpot: number;
+  bestFee: number;
+  executionDragBps: number;   // total loss vs best available route
+  routeInefficiencyBps: number; // subset: loss from choosing the wrong pool
+  depthCostBps: number;       // physical cost of size at the best pool (not punished)
+  predictionErrorBps: number; // |executionDrag - quotedSlippage|  <- the metric
+  quotedSlippageBps: number;
+  verdict: Verdict;
   reason: string;
   createdAt: number;
 }
 
-/** Per-agent limits that the reconciler is allowed to shrink. */
+/** Per-agent state the reconciler is allowed to shrink. */
 export interface AgentPolicy {
   agentId: string;
-  maxNotionalUsd: number;
-  maxSlippageBps: number;
-  /** Multiplier applied to maxNotionalUsd; 1.0 = full size. */
-  sizeMultiplier: number;
+  ensName?: string;
+  erc8004Id?: number;
+  sizeMultiplier: number;   // 1.0 = full size
+  strikes: number;          // consecutive bad reconciliations
   suspended: boolean;
-  strikes: number;         // consecutive bad reconciliations
+  suspendedRounds: number;  // rounds spent suspended (for auto-retire)
+  retired: boolean;
+  okStreak: number;
   updatedAt: number;
 }
 
+/** One immutable audit entry. */
 export interface AuditRecord {
-  intent: Intent;
-  primary: Execution;
-  shadow: Execution;
-  reconciliation: Reconciliation;
+  seq: number;
+  recon: Reconciliation;
+  policyBefore: AgentPolicy;
   policyAfter: AgentPolicy;
-  hash?: string;
-  txSignature?: string;
+  createdAt: number;
+}
+
+export interface AuditLine {
+  record: AuditRecord;
+  prevHash: string;
+  hash: string;
+}
+
+export interface HcsAnchor {
+  epoch: number;
+  count: number;
+  firstSeq: number;
+  lastSeq: number;
+  root: string;
+  topicId: string;
+  seq?: number;
+  consensusTs?: string;
+  status: "pending" | "anchored" | "failed";
+  error?: string;
+}
+
+export interface AgentSpec {
+  agentId: string;
+  ensName: string;
+  mode: AgentMode;
+  tokenIn: string;
+  tokenOut: string;
 }

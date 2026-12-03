@@ -3,17 +3,25 @@
   "version": "0.1.0",
   "description": "Shadow-execution audit layer for autonomous trading agents",
   "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "dev": "tsx src/index.ts",
+    "verify": "tsx src/verify.ts",
     "build": "tsc",
-    "start": "node dist/index.js"
+    "start": "node dist/index.js",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/*.test.ts"
   },
   "dependencies": {
-    "@solana/web3.js": "^1.98.0"
+    "@hashgraph/sdk": "^2.58.0",
+    "undici": "^8.14.0",
+    "viem": "^2.21.0"
   },
   "devDependencies": {
+    "@types/node": "^22.10.0",
     "tsx": "^4.19.0",
-    "typescript": "^5.7.0",
-    "@types/node": "^22.10.0"
+    "typescript": "^5.7.0"
   }
 }
