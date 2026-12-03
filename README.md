@@ -82,7 +82,7 @@ Built live during the hackathon.
 | **MCP endpoint** (streamable HTTP, stateless) | ✅ `src/mcp.ts` mounted at `/mcp` — `blackbox_agent_quality`, `blackbox_audit_proof`, `blackbox_verify_chain` |
 | **Live ENS records** — score/status auto-published by the agent key | ✅ `src/ens-publish.ts` (EAC-delegated: the agent key writes, the server never holds the owner key) |
 | **Fleet lifecycle** — spawn / prune / auto-regrow | ✅ `POST /api/fleet/spawn`, `POST /api/fleet/prune`, replaced on retire in `src/index.ts`; buttons on the dashboard |
-| ENSv2 **subnames** (`agent-0N.blackboxagent.eth` as separate name tokens) | 🚧 attempted, blocked — see "Subnames" below |
+| **ENSv2 subnames** — `agent-0N.blackboxagent.eth` resolve via the parent resolver, records written by the agent key through EAC | ✅ resolving (name tokens not minted — see "Subnames" below) |
 | **Browser verification** — `/verify` rebuilds the Merkle root in Web Crypto and compares it with the Hedera mirror node | ✅ tested in a real browser (epoch 211: proof VALID, root MATCH) |
 | **Signed audit receipts** — `GET /api/report?seq=N[&download=1]` | ✅ record + Merkle proof + HCS anchor + EIP-191 signature by the agent key; `scripts/verify-report.ts` checks it offline |
 | **ERC-8004 registry link** — `agent-registry` → AgentIdentity #11517 (Sepolia) | ✅ registered 2026-12-04, tx `0x9e788b…`; record published and read back |
@@ -115,31 +115,35 @@ npx tsx scripts/probe.ts   # prove the prices are live Base mainnet quotes
 
 Behind a proxy: prefix commands with `NODE_USE_ENV_PROXY=1`.
 
-## Subnames — current status (honest note)
+## Subnames — what works, what does not
 
-ENSv2 subnames need `ROLE_REGISTRAR` on the **root resource of the parent's subregistry**. What we
-measured on Sepolia:
+The fleet is a real subtree of the namespace at the **resolution** layer:
 
-- `registry.getSubregistry("blackboxagent")` returns the shared `UserRegistry` implementation
-  `0x9BD8…` — our owner address holds **no root roles** on it (`EACUnauthorizedAccountRoles`
-  `0x4b27a133` when calling `register`), and we cannot grant ourselves any (`EACCannotGrantRoles`).
-- We do hold `SET_SUBREGISTRY` and `SET_RESOLVER` on the **name token**, so pointing children at a
-  registry we control is allowed — but deploying that registry through `VerifiableFactory`
-  (`deployProxy`, impl `0x9BD8…`) reverts at `create2`/`initialize` with empty data, including in a
-  real transaction (52k gas, status reverted). Bisect: the factory deploys a clone fine with
-  **empty** init data and reverts with any non-empty data; calling `initialize` on the clone via the
-  proxy fallback also reverts. Root cause found: the address the registry reports as the
-  subregistry (`0x9BD8…`) answers `getState`/`hasRoles`/`register` but **does not expose
-  `initialize(address,uint256)`** — it is a shared registry, not a deployable `UserRegistry`
-  implementation, so the "deploy your own subregistry" route has no usable implementation.
-  Repro: `scripts/ens-fleet-setup2.ts`, `scripts/probe-impl-init.ts`, `scripts/probe-*`.
+```
+agent-01.blackboxagent.eth   blackbox:score   => 1.0000
+agent-01.blackboxagent.eth   blackbox:status  => active
+agent-02.blackboxagent.eth   blackbox:score   => 1.0000
+```
 
-So the fleet is currently expressed as **records on the parent name** (`blackbox:score`,
-`blackbox:status`, `agent-0N.*` once subnames land), plus real on-chain policy state in the audit
-log. We are not claiming subnames work until `resolve("agent-01.blackboxagent.eth")` returns a
-record. If the factory call is resolved before submission, this section will say so.
+Those answers come from the **Universal Resolver**, not from our API. The records are written by
+the **agent key**: the owner granted it exactly those `(name, key)` pairs through ENSv2 EAC
+(`scripts/ens-grant-subnames.ts`, 10 grants), and nothing else. Reproduce with
+`npx tsx scripts/check-subnames.ts`.
 
-## Signed receipts
+What is **not** done, and why: the subnames are not minted as separate name tokens in the registry.
+ENSv2 requires `ROLE_REGISTRAR` on the parent's subregistry root. Measured on Sepolia:
+
+- the subregistry the registry reports for `blackboxagent` is the shared `0x9BD8…`, where our
+  owner holds **no roles** (`EACUnauthorizedAccountRoles` `0x4b27a133` when calling `register`);
+  self-granting reverts (`EACCannotGrantRoles` `0xd1a3b355`);
+- we do hold `SET_SUBREGISTRY` / `SET_RESOLVER` on the name token, but `0x9BD8…` exposes no
+  `initialize(address,uint256)`, so it cannot be used as an implementation to deploy our own
+  registry, and the VerifiableFactory reverts on any non-empty init data (bisected — empty data
+  deploys, anything else reverts, including in a real transaction).
+
+Repro: `scripts/ens-fleet-setup2.ts`, `scripts/probe-impl-init.ts`, `scripts/probe-factory-empty.ts`.
+
+## Signed receipts## Signed receipts
 
 A counterparty gets one JSON file instead of an account statement:
 

@@ -17,8 +17,17 @@ const MIN_INTERVAL_MS = Number(process.env.ENS_PUBLISH_MS ?? 90_000);
 let lastPublishAt = 0;
 let lastScore = "";
 let lastStatus = "";
+const lastAgent = new Map<string, string>(); // name -> "score|status"
 let inFlight = false;
 const queue: Array<() => Promise<void>> = [];
+
+function perAgent(a: AgentSnapshot): { score: string; status: string } {
+  const ok = a.verdicts["ok"] ?? 0;
+  const bad = (a.verdicts["severe"] ?? 0) + (a.verdicts["minor"] ?? a.verdicts["warn"] ?? 0);
+  const total = ok + bad;
+  const status = a.policy.retired ? "retired" : a.policy.suspended ? "suspended" : "active";
+  return { score: (total > 0 ? ok / total : 1).toFixed(4), status };
+}
 
 export function summarise(agents: AgentSnapshot[]): { score: string; status: string } {
   let ok = 0, bad = 0;
@@ -55,6 +64,23 @@ async function writeRecords(agents: AgentSnapshot[]): Promise<void> {
     const { txHash } = await setRecord({ name, key: "blackbox:status", value: status, privateKey: pk });
     lastStatus = status;
     console.log(`[ens] status=${status} tx=${txHash}`);
+  }
+
+  // Per-agent subnames: agent-0N.blackboxagent.eth resolves through the parent's resolver.
+  // The owner granted the agent key these exact (name,key) pairs via EAC, so the same key
+  // that signs nothing else can publish its own score.
+  for (const a of agents) {
+    const per = perAgent(a);
+    const want = `${per.score}|${per.status}`;
+    if (lastAgent.get(a.ensName) === want) continue;
+    try {
+      const { txHash } = await setRecord({ name: a.ensName, key: "blackbox:score", value: per.score, privateKey: pk });
+      await setRecord({ name: a.ensName, key: "blackbox:status", value: per.status, privateKey: pk });
+      lastAgent.set(a.ensName, want);
+      console.log(`[ens] ${a.ensName} score=${per.score} status=${per.status} tx=${txHash.slice(0, 12)}…`);
+    } catch (err) {
+      console.error(`[ens] ${a.ensName} publish failed:`, err instanceof Error ? err.message.slice(0, 120) : err);
+    }
   }
 }
 
