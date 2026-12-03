@@ -110,6 +110,7 @@ See [`docs/DEPLOY.md`](./docs/DEPLOY.md) — build, env (including the EAC-scope
 npm install
 npm run dev            # http://localhost:8787
 npm run verify         # recompute the hash chain + check Merkle anchors
+npm run ci             # typecheck + 14 tests (what CI would run)
 npx tsx scripts/probe.ts   # prove the prices are live Base mainnet quotes
 ```
 
