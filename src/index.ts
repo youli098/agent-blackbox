@@ -18,6 +18,7 @@ import {
   retryPendingAnchors,
 } from "./audit.js";
 import type { AgentMode, AgentPolicy, Reconciliation, Intent, QuotePoint, HcsAnchor } from "./types.js";
+import { createMcpHandler, type AgentSnapshot } from "./mcp.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT ?? 8787);
@@ -166,10 +167,14 @@ function serveIndex(res: ServerResponse): void {
   res.end(readFileSync(p));
 }
 
+// [2026-12-04] MCP endpoint (streamable HTTP, stateless) — mounted at /mcp.
+const handleMcp = createMcpHandler(() => snapshotAgents() as AgentSnapshot[]);
+
 const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
   const url = new URL(req.url ?? "/", `http://localhost:${PORT}`);
 
   if (url.pathname === "/" ) return serveIndex(res);
+  if (url.pathname === "/mcp") return handleMcp(req, res);
   if (url.pathname === "/api/health") return json(res, 200, { ok: true, running, seq: chain.seq });
   if (url.pathname === "/api/records") return json(res, 200, readAllLines().slice(-200));
   if (url.pathname === "/api/agents") return json(res, 200, snapshotAgents());
