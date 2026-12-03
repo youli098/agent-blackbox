@@ -50,6 +50,17 @@ export async function renderReceipt(r: SignedReport, baseUrl: string): Promise<s
   .note{color:var(--dim);font-size:11px;margin-top:6px}
   hr{border:0;border-top:1px solid var(--line);margin:16px 0}
   @media print{body{background:#fff;padding:0}.sheet{border:0}}
+  /* Phone: single column, QR below the facts, nothing clipped. */
+  @media (max-width: 640px){
+    body{padding:10px}
+    .sheet{padding:16px}
+    .row{flex-direction:column}
+    .qr{flex:none;width:100%;margin-top:16px}
+    .qr img{width:180px;height:180px}
+    td:first-child{width:116px}
+    .mono{font-size:11px}
+    .big{font-size:14px}
+  }
 </style></head>
 <body><div class="sheet">
   <h1>Agent Black Box — audit receipt</h1>
