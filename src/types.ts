@@ -50,6 +50,8 @@ export interface Reconciliation {
   verdict: Verdict;
   reason: string;
   createdAt: number;
+  /** [2026-12-04] Present when the fill was a real on-chain swap (live mode). */
+  txHash?: string;
 }
 
 /** Per-agent state the reconciler is allowed to shrink. */

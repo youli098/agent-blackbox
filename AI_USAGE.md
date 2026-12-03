@@ -24,6 +24,8 @@ A substantial majority of the TypeScript and the prose drafts. Specifically:
 | Agent archetypes + loop | `src/agent.ts`, `src/index.ts` | written by AI; human chose the three archetypes and the tick cadence |
 | ENS identity helpers | `src/identity.ts`, `scripts/ens-*.ts` | written by AI, run by the human against ENSv2 on Sepolia |
 | Verifier CLI | `src/verify.ts` | written by AI; human ran it against tampered logs |
+| **Live execution** | `src/execute.ts`, `POST /api/live-trade` | written by AI after kickoff; human funded the agent wallet and approved the "testnet only, 0.001 WETH" limit |
+| **Printable receipt** | `src/receipt.ts` (`/receipt`) | written by AI after kickoff; human chose what must be on the sheet (claimed vs observed, root, HCS coords, QR) |
 | **ENS publisher** | `src/ens-publish.ts` | written by AI after kickoff; human supplied the EAC delegation and verified the records through the Universal Resolver |
 | **Fleet endpoints** | `src/index.ts` (`/api/fleet/*`), `public/index.html` buttons | written by AI after kickoff; human set the rule (only misbehaving agents may be pruned, retired agents are replaced) |
 | **MCP endpoint** | `src/mcp.ts` | written by AI after the kickoff (2026-12-04 01:04, commit `f33e583`); human specified the two tools and verified them over HTTPS with curl and the deployed endpoint |

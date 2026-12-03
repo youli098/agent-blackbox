@@ -159,6 +159,30 @@ anchored** — not one minted at download time, so a later server compromise can
 receipt. The verifier checks the tree, the inclusion path, that signature, and — with `--mirror` —
 compares the root with the message published to HCS.
 
+## Live execution — one real swap, not a simulation
+
+`POST /api/live-trade` (token-protected) sends a **real** Uniswap v3 swap on Sepolia through
+SwapRouter02, reads what actually arrived, and records it like any other reconciliation. The trader
+is the **agent key**, never the owner key: the same least-privilege identity that may write its own
+ENS score is the one that trades.
+
+| what | value |
+|---|---|
+| tx | [`0xe73a9e…`](https://sepolia.etherscan.io/tx/0xe73a9ebf8afaa91fd49a5a72226fe42543f173bc3ff120403f073587d776e610) — 0.001 WETH → 10.469021 USDC, fee tier 10000 |
+| audit record | seq 2538, verdict `ok`, drag 0 bps, depth cost recorded separately |
+| receipt | [`/receipt?seq=2538`](https://blackbox.45-76-111-191.sslip.io/receipt?seq=2538) — shows the on-chain fill link and the QR back to the verifier |
+
+Testnet only, 0.001 WETH per trade. The point is not the position; it is that `pExec` in the
+reconciliation came from a receipt balance delta on chain rather than from a number the agent wrote.
+
+## Least-privilege agent identity
+
+The agent does **not** hold the owner key. The owner granted it exactly ten `(name, key)` pairs
+through ENSv2's Enhanced Access Control — `agent-01…05` × `blackbox:score` / `blackbox:status`
+(`scripts/ens-grant-subnames.ts`). With that key the agent can publish its own score and nothing
+else: `scripts/ens-negative.ts` shows a stranger's `setText` reverting, and the same key is what the
+live trader uses on Sepolia.
+
 ## Invariants (things the code refuses to do)
 
 - **The audit log is append-only.** `POST /api/reset` returns **410** — resetting the chain while

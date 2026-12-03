@@ -88,7 +88,7 @@ $("#go").onclick = async () => {
   out.innerHTML = "";
   $("#status").textContent = "working…";
   try {
-    const q = $("#seq").value.trim();
+    const q = ($("#seq").value.trim() || new URLSearchParams(location.search).get("seq") || "").trim();
     const proofUrl = "/api/proof" + (q ? `?seq=${encodeURIComponent(q)}` : "");
     const d = await fetch(proofUrl).then((r) => r.json());
     if (d.error) throw new Error(d.error);

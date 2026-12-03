@@ -75,6 +75,7 @@
   <a href="/api/report?download=1" style="color:var(--acc);margin-right:10px">Signed receipt ↓</a>
   <span id="chain">chain: —</span>
   <span id="root">root: —</span>
+  <button id="live" title="Send one real swap on Sepolia and audit it">Live trade (Sepolia)</button>
   <button id="spawn" title="Add an agent to the fleet">Spawn agent</button>
   <button id="prune" title="Retire the worst agent">Prune weakest</button>
   <button id="verify">Verify chain</button>
@@ -214,6 +215,14 @@ $('#verify').onclick = async () => {
   $('#verifyOut').innerHTML = r.ok
     ? `<span class="ok">chain intact · ${r.count} records · root ${r.root.slice(0,12)}…</span>`
     : `<span class="severe">BROKEN at seq ${r.brokenAt}</span>`;
+};
+$('#live').onclick = async () => {
+  $('#verifyOut').innerHTML = '<span class="dim">sending a real swap on Sepolia…</span>';
+  const r = await fetch('/api/live-trade', { method: 'POST' }).then(x => x.json());
+  $('#verifyOut').innerHTML = r.ok
+    ? `<span class="ok">${r.amountInWeth} WETH → ${r.amountOutUsdc} USDC @ fee ${r.feeTier} · claimed ${r.claimedSlippageBps}bps, observed ${r.observedDragBps}bps → ${r.verdict}</span> ` +
+      `<a href="${r.explorer}" target="_blank" rel="noreferrer" style="color:var(--acc)">tx ↗</a>`
+    : `<span class="severe">${r.error}</span>`;
 };
 $('#spawn').onclick = async () => {
   const r = await fetch('/api/fleet/spawn', { method: 'POST' }).then(x => x.json());

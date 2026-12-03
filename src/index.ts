@@ -22,7 +22,9 @@ import type { AgentMode, AgentPolicy, Reconciliation, Intent, QuotePoint, HcsAnc
 import { createMcpHandler, type AgentSnapshot } from "./mcp.js";
 import { publishEns } from "./ens-publish.js";
 import { buildReport } from "./report.js";
+import { renderReceipt } from "./receipt.js";
 import { fleetFromLog } from "./quality.js";
+import { executeLiveSwap } from "./execute.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT ?? 8787);
@@ -290,6 +292,77 @@ const server = createServer(async (req: IncomingMessage, res: ServerResponse) =>
       error: "audit log is append-only and cannot be reset; POST /api/demo/reset-policies to reset demo policies",
     });
   }
+  if (url.pathname === "/api/live-trade" && req.method === "POST") {
+    // [2026-12-04] One real swap on Sepolia, recorded like any other reconciliation.
+    // The claim being audited is the agent's own "I expect ≤N bps of slippage"; the fill is real.
+    const want = process.env.BLACKBOX_WRITE_TOKEN;
+    if (want && req.headers["x-blackbox-token"] !== want) {
+      return json(res, 401, { error: "missing or wrong x-blackbox-token" });
+    }
+    if (process.env.BLACKBOX_LIVE_EXEC !== "1") {
+      return json(res, 501, { error: "live execution disabled (set BLACKBOX_LIVE_EXEC=1)" });
+    }
+    const trader = AGENTS.find((a) => a.mode === "honest") ?? AGENTS[0];
+    if (!trader) return json(res, 409, { error: "no agent" });
+    const amountIn = Number(process.env.LIVE_TRADE_WETH ?? 0.001);
+    const claimedBps = Number(process.env.LIVE_TRADE_CLAIM_BPS ?? 5);
+    const intent: Intent = {
+      id: `live-${Date.now()}`,
+      agentId: trader.agentId,
+      tokenIn: "WETH",
+      tokenOut: "USDC",
+      amountIn,
+      fee: -1,
+      quotedSlippageBps: claimedBps,
+      expectedPrice: 0,
+      createdAt: Date.now(),
+      rationale: `real Sepolia swap, ${amountIn} WETH → USDC`,
+    };
+    try {
+      const r = await executeLiveSwap(amountIn);
+      const best = r.quotes[0]!;
+      const point = (fee: number, out: number, price: number): QuotePoint => ({
+        fee, amountOut: out, price, sqrtPriceX96After: "0", ticksCrossed: 0, gasEstimate: "0", status: "ok",
+      });
+      const recon = reconcile({
+        intent,
+        execQuote: point(r.fee, r.amountOut, r.price),      // what actually filled
+        bestQuote: point(best.fee, best.amountOut, best.price), // what was on offer
+        spotPrice: r.spotPrice || best.price,
+      });
+      recon.txHash = r.txHash;
+      const before = trader.policy;
+      const after = applyVerdict(before, recon);
+      trader.policy = after;
+      trader.lastDragBps = recon.executionDragBps;
+      trader.verdicts[recon.verdict] = (trader.verdicts[recon.verdict] ?? 0) + 1;
+      trader.intents += 1;
+
+      const appended = appendRecord(chain, { recon, policyBefore: before, policyAfter: after, createdAt: Date.now() });
+      chain = appended.state;
+      broadcast("record", { line: appended.line, agents: snapshotAgents(), allQuotes: [] });
+      if (chain.seq % EPOCH === 0) {
+        const hashes = readAllLines().slice(-EPOCH).map((l) => l.hash);
+        const anchor = await anchorEpoch(Math.floor(chain.seq / EPOCH), hashes, chain.seq - EPOCH + 1, chain.seq);
+        broadcast("anchor", anchor);
+      }
+      publishEns(snapshotAgents() as AgentSnapshot[], "live-trade");
+      return json(res, 200, {
+        ok: true,
+        txHash: r.txHash,
+        feeTier: r.fee,
+        amountInWeth: r.amountIn,
+        amountOutUsdc: r.amountOut,
+        claimedSlippageBps: claimedBps,
+        observedDragBps: Number(recon.executionDragBps.toFixed(2)),
+        verdict: recon.verdict,
+        seq: chain.seq,
+        explorer: `https://sepolia.etherscan.io/tx/${r.txHash}`,
+      });
+    } catch (e) {
+      return json(res, 502, { error: e instanceof Error ? e.message.slice(0, 200) : String(e) });
+    }
+  }
   if (url.pathname === "/api/demo/reset-policies" && req.method === "POST") {
     const want = process.env.BLACKBOX_WRITE_TOKEN;
     if (want) {
@@ -403,6 +476,29 @@ const server = createServer(async (req: IncomingMessage, res: ServerResponse) =>
     return res.end(JSON.stringify(body, null, 2));
   }
   if (url.pathname === "/verify") return serveStatic(res, "verify.html");
+  if (url.pathname === "/receipt") {
+    // Printable receipt for one record (the JSON is at /api/report).
+    const q = Number(url.searchParams.get("seq") ?? 0);
+    const anchorsAll = readAnchors();
+    const newest = [...anchorsAll].reverse().find((a) => a.status === "anchored");
+    const seq = Number.isFinite(q) && q > 0 ? q : newest?.lastSeq;
+    if (!seq) return json(res, 409, { error: "no anchored record yet" });
+    try {
+      const rep = await buildReport(seq, process.env.ENS_NAME ?? "blackboxagent.eth");
+      const html = await renderReceipt(rep, baseUrl);
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
+      return res.end(html);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      // A fresh record sits in the open epoch until 10 more land: say so instead of a JSON error.
+      res.writeHead(409, { "content-type": "text/html; charset=utf-8" });
+      return res.end(`<!DOCTYPE html><meta charset="utf-8"><body style="font:14px ui-monospace;padding:28px;background:#f4f4f2">
+<h1 style="font-size:17px">Record #${seq} is not anchored yet</h1>
+<p>${msg}</p>
+<p>An epoch closes every ${EPOCH} records. <a href="/receipt">Open the latest anchored receipt</a>;
+this record becomes verifiable in a couple of minutes.</p></body>`);
+    }
+  }
 
   json(res, 404, { error: "not found" });
 });
