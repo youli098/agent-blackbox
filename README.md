@@ -78,6 +78,7 @@ Built live during the hackathon.
 | **Fleet lifecycle** — spawn / prune / auto-regrow | ✅ `POST /api/fleet/spawn`, `POST /api/fleet/prune`, replaced on retire in `src/index.ts`; buttons on the dashboard |
 | ENSv2 **subnames** (`agent-0N.blackboxagent.eth` as separate name tokens) | 🚧 attempted, blocked — see "Subnames" below |
 | **Browser verification** — `/verify` rebuilds the Merkle root in Web Crypto and compares it with the Hedera mirror node | ✅ tested in a real browser (epoch 211: proof VALID, root MATCH) |
+| **Signed audit receipts** — `GET /api/report?seq=N[&download=1]` | ✅ record + Merkle proof + HCS anchor + EIP-191 signature by the agent key; `scripts/verify-report.ts` checks it offline |
 | **ERC-8004 registry link** — `agent-registry` → AgentIdentity #11517 (Sepolia) | ✅ registered 2026-12-04, tx `0x9e788b…`; record published and read back |
 | Live dashboard (SSE) | ✅ `public/index.html` |
 
@@ -131,6 +132,20 @@ So the fleet is currently expressed as **records on the parent name** (`blackbox
 `blackbox:status`, `agent-0N.*` once subnames land), plus real on-chain policy state in the audit
 log. We are not claiming subnames work until `resolve("agent-01.blackboxagent.eth")` returns a
 record. If the factory call is resolved before submission, this section will say so.
+
+## Signed receipts
+
+A counterparty gets one JSON file instead of an account statement:
+
+```bash
+curl -sO https://blackbox.45-76-111-191.sslip.io/api/report?download=1     # newest anchored epoch
+npx tsx scripts/verify-report.ts audit-receipt-<seq>.json --mirror
+```
+
+It carries the record (claim vs real fill, verdict, policy before/after), the Merkle inclusion path,
+the Hedera HCS coordinates, and an EIP-191 signature by the **agent key**. The verifier checks the
+signature, rebuilds the tree from the epoch leaves, and — with `--mirror` — compares the root with
+the message published to HCS. No trust in our API, and no trust in the agent's own numbers.
 
 ## Call it over MCP
 
