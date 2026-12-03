@@ -45,6 +45,9 @@ HEDERA_TOPIC_ID=0.0.…
 # scripts/ens-negative.ts proves any other address reverts.
 ENS_AGENT_PK=0x…
 ENS_NAME=blackboxagent.eth
+
+# Protects the destructive endpoint (POST /api/reset) once set. spawn/prune stay open on purpose.
+BLACKBOX_WRITE_TOKEN=…
 ```
 
 `ENS_AGENT_PK` is deliberately the *agent* key: the server can update its own score but cannot
@@ -62,6 +65,12 @@ ssh root@HOST 'export PATH=/root/.nvm/versions/node/v22.23.5/bin:$PATH \
 
 The VPS needs Node ≥ 22.19 (viem/undici). The unit pins the nvm path, so `node -v` on the system
 Node 18 shell is irrelevant.
+
+## 3.5 Reset protection
+
+`POST /api/reset` (wipes the demo log) requires `x-blackbox-token: $BLACKBOX_WRITE_TOKEN` when that
+variable is set; without it the endpoint returns 401. `POST /api/fleet/spawn` and `/prune` stay open
+because the dashboard buttons are part of the demo.
 
 ## 4. Verify (all three must pass)
 

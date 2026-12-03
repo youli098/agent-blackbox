@@ -258,6 +258,16 @@ const server = createServer(async (req: IncomingMessage, res: ServerResponse) =>
     req.on("close", () => sseClients.delete(res));
     return;
   }
+  if (req.method === "POST" && url.pathname === "/api/reset") {
+    // [2026-12-04] The destructive endpoint (wipes the demo log) requires a token once
+    // BLACKBOX_WRITE_TOKEN is set. spawn/prune stay open: they only add/retire a demo agent
+    // and the dashboard needs them mid-presentation.
+    const want = process.env.BLACKBOX_WRITE_TOKEN;
+    if (want) {
+      const got = req.headers["x-blackbox-token"];
+      if (got !== want) return json(res, 401, { error: "missing or wrong x-blackbox-token" });
+    }
+  }
   if (url.pathname === "/api/reset" && req.method === "POST") {
     chain = { seq: 0, lastHash: "0".repeat(64), epoch: [], epochIndex: 0 };
     for (const a of AGENTS) {

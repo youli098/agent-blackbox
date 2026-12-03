@@ -11,6 +11,7 @@
 
 import { setRecord } from "./identity.js";
 import type { AgentSnapshot } from "./mcp.js";
+import { fleetFromLog, scoreOf, stateOf, type AgentLogState } from "./quality.js";
 
 const MIN_INTERVAL_MS = Number(process.env.ENS_PUBLISH_MS ?? 90_000);
 
@@ -21,24 +22,30 @@ const lastAgent = new Map<string, string>(); // name -> "score|status"
 let inFlight = false;
 const queue: Array<() => Promise<void>> = [];
 
-function perAgent(a: AgentSnapshot): { score: string; status: string } {
-  const ok = a.verdicts["ok"] ?? 0;
-  const bad = (a.verdicts["severe"] ?? 0) + (a.verdicts["minor"] ?? a.verdicts["warn"] ?? 0);
-  const total = ok + bad;
-  const status = a.policy.retired ? "retired" : a.policy.suspended ? "suspended" : "active";
-  return { score: (total > 0 ? ok / total : 1).toFixed(4), status };
+function perAgent(a: AgentSnapshot, st?: AgentLogState): { score: string; status: string } {
+  return {
+    score: (st ? scoreOf(st) : 1).toFixed(4),
+    status: stateOf(st, a.policy),
+  };
 }
 
 export function summarise(agents: AgentSnapshot[]): { score: string; status: string } {
+  return summariseWith(agents, fleetFromLog());
+}
+
+/** Pure variant for tests / callers that already hold the log state. */
+export function summariseWith(agents: AgentSnapshot[], fleet: Map<string, AgentLogState>): { score: string; status: string } {
   let ok = 0, bad = 0;
   let active = 0, suspended = 0, retired = 0;
   for (const a of agents) {
-    const o = a.verdicts["ok"] ?? 0;
-    const s = a.verdicts["severe"] ?? 0;
-    const w = a.verdicts["minor"] ?? a.verdicts["warn"] ?? 0;
+    const st = fleet.get(a.agentId);
+    const o = st ? st.ok : a.verdicts["ok"] ?? 0;
+    const s = st ? st.severe : a.verdicts["severe"] ?? 0;
+    const w = st ? st.warn : a.verdicts["minor"] ?? a.verdicts["warn"] ?? 0;
     ok += o; bad += s + w;
-    if (a.policy.retired) retired++;
-    else if (a.policy.suspended) suspended++;
+    const state = stateOf(st, a.policy);
+    if (state === "retired") retired++;
+    else if (state === "suspended") suspended++;
     else active++;
   }
   const total = ok + bad;
@@ -69,8 +76,9 @@ async function writeRecords(agents: AgentSnapshot[]): Promise<void> {
   // Per-agent subnames: agent-0N.blackboxagent.eth resolves through the parent's resolver.
   // The owner granted the agent key these exact (name,key) pairs via EAC, so the same key
   // that signs nothing else can publish its own score.
+  const fleet = fleetFromLog();
   for (const a of agents) {
-    const per = perAgent(a);
+    const per = perAgent(a, fleet.get(a.agentId));
     const want = `${per.score}|${per.status}`;
     if (lastAgent.get(a.ensName) === want) continue;
     try {

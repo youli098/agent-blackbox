@@ -18,6 +18,7 @@ import { z } from "zod";
 import { readAllLines, readAnchors, verifyChain, epochRoot } from "./audit.js";
 import { merkleProof, verifyProof } from "./merkle.js";
 import type { AgentPolicy } from "./types.js";
+import { fleetFromLog, scoreOf, stateOf, type AgentLogState } from "./quality.js";
 
 export interface AgentSnapshot {
   agentId: string;
@@ -33,13 +34,14 @@ export interface AgentSnapshot {
 const normalizeAgent = (raw: string): string =>
   raw.trim().toLowerCase().replace(/\.blackboxagent\.eth$/i, "");
 
-export function qualityOf(a: AgentSnapshot) {
-  const ok = a.verdicts["ok"] ?? 0;
-  const severe = a.verdicts["severe"] ?? 0;
-  const warn = a.verdicts["minor"] ?? a.verdicts["warn"] ?? 0;
+export function qualityOf(a: AgentSnapshot, st?: AgentLogState) {
+  // Prefer the immutable log: a restart must not reset anyone's score.
+  const ok = st ? st.ok : a.verdicts["ok"] ?? 0;
+  const severe = st ? st.severe : a.verdicts["severe"] ?? 0;
+  const warn = st ? st.warn : a.verdicts["minor"] ?? a.verdicts["warn"] ?? 0;
   const total = ok + severe + warn;
-  const score = total > 0 ? ok / total : 1;
-  const state = a.policy.retired ? "retired" : a.policy.suspended ? "suspended" : "active";
+  const score = st ? scoreOf(st) : total > 0 ? ok / total : 1;
+  const state = stateOf(st, a.policy);
   return {
     agent: a.ensName,
     agentId: a.agentId,
@@ -139,6 +141,7 @@ function buildServer(getAgents: () => AgentSnapshot[]): McpServer {
     },
     async ({ agent }) => {
       const key = normalizeAgent(agent);
+      const logState = fleetFromLog();
       const hit = getAgents().find(
         (a) => a.agentId.toLowerCase() === key || normalizeAgent(a.ensName) === key,
       );
@@ -156,7 +159,7 @@ function buildServer(getAgents: () => AgentSnapshot[]): McpServer {
           ],
         };
       }
-      return { content: [{ type: "text" as const, text: JSON.stringify(qualityOf(hit), null, 2) }] };
+      return { content: [{ type: "text" as const, text: JSON.stringify(qualityOf(hit, logState.get(hit.agentId)), null, 2) }] };
     },
   );
 

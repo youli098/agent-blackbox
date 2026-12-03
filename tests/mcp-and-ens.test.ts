@@ -5,7 +5,7 @@ import test from "node:test";
 import { existsSync } from "node:fs";
 
 import { qualityOf, proofOf, type AgentSnapshot } from "../src/mcp.js";
-import { summarise } from "../src/ens-publish.js";
+import { summariseWith } from "../src/ens-publish.js";
 import { paths } from "../src/audit.js";
 import { newPolicy } from "../src/policy.js";
 
@@ -43,11 +43,11 @@ test("quality: unknown verdict keys do not crash the score", () => {
 
 test("fleet summary: score is ok/(ok+bad) and status counts states", () => {
   const suspended = { ...newPolicy("agent-02"), suspended: true };
-  const s = summarise([
+  const s = summariseWith([
     agent({ agentId: "agent-01", verdicts: { ok: 3 } }),
     agent({ agentId: "agent-02", policy: suspended, verdicts: { severe: 1 } }),
     agent({ agentId: "agent-03", verdicts: { ok: 1 } }),
-  ]);
+  ], new Map());
   assert.equal(s.score, (4 / 5).toFixed(4));
   assert.equal(s.status, "active:2 suspended:1 retired:0");
 });
