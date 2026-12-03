@@ -24,6 +24,7 @@ A substantial majority of the TypeScript and the prose drafts. Specifically:
 | Agent archetypes + loop | `src/agent.ts`, `src/index.ts` | written by AI; human chose the three archetypes and the tick cadence |
 | ENS identity helpers | `src/identity.ts`, `scripts/ens-*.ts` | written by AI, run by the human against ENSv2 on Sepolia |
 | Verifier CLI | `src/verify.ts` | written by AI; human ran it against tampered logs |
+| **AuditRegistry contract** | `contracts/AuditRegistry.sol`, `scripts/onchain-audit.ts` | written by AI after kickoff; human deployed it and checked the on-chain proof result |
 | **Live execution** | `src/execute.ts`, `POST /api/live-trade` | written by AI after kickoff; human funded the agent wallet and approved the "testnet only, 0.001 WETH" limit |
 | **Printable receipt** | `src/receipt.ts` (`/receipt`) | written by AI after kickoff; human chose what must be on the sheet (claimed vs observed, root, HCS coords, QR) |
 | **ENS publisher** | `src/ens-publish.ts` | written by AI after kickoff; human supplied the EAC delegation and verified the records through the Universal Resolver |

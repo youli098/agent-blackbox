@@ -144,6 +144,25 @@ ENSv2 requires `ROLE_REGISTRAR` on the parent's subregistry root. Measured on Se
 
 Repro: `scripts/ens-fleet-setup2.ts`, `scripts/probe-impl-init.ts`, `scripts/probe-factory-empty.ts`.
 
+## On-chain verifier (Solidity)
+
+`contracts/AuditRegistry.sol` — deployed on Sepolia at **`0xdba25ec34a4cef57bf2f7e42bf35b71426086113`**.
+
+Hedera HCS gives an ordered, immutable log; this contract makes the same epoch roots callable from
+inside EVM code, so a contract (or another agent) can check inclusion without our API or a JSONL
+file. The Merkle construction is identical to `src/merkle.ts`: sha256 leaves, pairs concatenated in
+sorted order.
+
+| what | value |
+|---|---|
+| `anchor(epoch, root, firstSeq, lastSeq, signature)` | mirrors one epoch; the publishing signer is recorded |
+| `verifyInclusion(epoch, leaf, proof)` | one `eth_call`, returns bool |
+| mirrored | epoch **259** (tx `0x0637…`), epoch **260** (tx `0xd582…`), both by the agent key |
+| live check | record **seq 2600** → `verifyInclusion = true` (local tree matches = true) |
+
+Reproduce: `npx tsx scripts/onchain-audit.ts` (compiles with solc, deploys if needed, mirrors the
+latest signed epochs, verifies one record on-chain).
+
 ## Signed receipts## Signed receipts
 
 A counterparty gets one JSON file instead of an account statement:
