@@ -62,8 +62,8 @@ export function qualityOf(a: AgentSnapshot, st?: AgentLogState) {
       updatedAt: a.policy.updatedAt,
     },
     note:
-      "score = ok / (ok+severe+warn) over reconciled intents. Every input to this number " +
-      "is an immutable audit record whose Merkle root is anchored on Hedera HCS " +
+      "score = ok / (ok+severe); records whose claim could not be checked (unverifiable) are " +
+      "neither evidence for nor against an agent. Every input is an immutable audit record " +
       "(topic 0.0.11702951). Verify it with blackbox_audit_proof.",
   };
 }
