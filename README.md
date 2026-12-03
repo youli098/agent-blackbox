@@ -20,7 +20,8 @@ Built for [ETHGlobal Agentic Markets](https://ethglobal.com/events/agenticmarket
 
 | Date (Beijing) | Commit | What |
 |---|---|---|
-| 12-04 01:00+ | _see `git log` after kickoff_ | continuity docs, AI-usage disclosure, Uniswap feedback, and the event-time features that follow |
+| 12-04 01:04 | `f33e583` | **MCP endpoint** implemented and deployed — `blackbox_agent_quality`, `blackbox_audit_proof`, `blackbox_verify_chain` live at `/mcp` |
+| 12-04 01:10 | _ENS txs_ | Records published: `agent-endpoint[mcp]` → `/mcp`, `url`, `agent-payments` (Sepolia tx `0x355d66…`) |
 
 ### Partner integrations — exact pointers
 
@@ -67,7 +68,9 @@ Built live during the hackathon.
 | Hash-chained audit log + Merkle epochs | ✅ `src/audit.ts`, `src/merkle.ts` |
 | Independent verifier CLI | ✅ `npm run verify` |
 | Hedera HCS anchoring | ✅ wired (best-effort; runs pending without keys) |
-| ENS identity (Universal Resolver read) | ✅ read path · 🚧 write path |
+| ENS identity (Universal Resolver read) | ✅ read path |
+| ENS record writing — EAC delegation, agent key writes its own score | ✅ `scripts/ens-set.ts`; `scripts/ens-negative.ts` proves a stranger reverts |
+| **MCP endpoint** (streamable HTTP, stateless) | ✅ `src/mcp.ts` mounted at `/mcp` — `blackbox_agent_quality`, `blackbox_audit_proof`, `blackbox_verify_chain` |
 | Live dashboard (SSE) | ✅ `public/index.html` |
 
 ## Screenshots
@@ -92,6 +95,27 @@ npx tsx scripts/probe.ts   # prove the prices are live Base mainnet quotes
 ```
 
 Behind a proxy: prefix commands with `NODE_USE_ENV_PROXY=1`.
+
+## Call it over MCP
+
+The audit layer is also an MCP server (streamable HTTP, stateless). One call, no session:
+
+```bash
+curl -s https://blackbox.45-76-111-191.sslip.io/mcp \
+  -H 'content-type: application/json' \
+  -H 'accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{
+        "name":"blackbox_audit_proof","arguments":{"seq":1771}}}'
+```
+
+| Tool | Returns |
+|---|---|
+| `blackbox_agent_quality(agent)` | live state, quality score, verdict counts, current policy limits |
+| `blackbox_audit_proof(seq)` | Merkle inclusion proof + Hedera HCS anchor (topic, sequence, consensus ts), verified before returning |
+| `blackbox_verify_chain()` | recompute the whole chain, report intact/broken + anchored epoch counts |
+
+The ENS record `agent-endpoint[mcp]` on `blackboxagent.eth` resolves to this endpoint — the name
+and the service are the same fact about the agent.
 
 ## What the demo shows
 

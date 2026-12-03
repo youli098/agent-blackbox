@@ -24,6 +24,7 @@ A substantial majority of the TypeScript and the prose drafts. Specifically:
 | Agent archetypes + loop | `src/agent.ts`, `src/index.ts` | written by AI; human chose the three archetypes and the tick cadence |
 | ENS identity helpers | `src/identity.ts`, `scripts/ens-*.ts` | written by AI, run by the human against ENSv2 on Sepolia |
 | Verifier CLI | `src/verify.ts` | written by AI; human ran it against tampered logs |
+| **MCP endpoint** | `src/mcp.ts` | written by AI after the kickoff (2026-12-04 01:04, commit `f33e583`); human specified the two tools and verified them over HTTPS with curl and the deployed endpoint |
 | UI | `public/index.html` | written by AI; human specified what must be visible |
 | Docs | `README.md`, `DESIGN.md`, `FEEDBACK.md` | drafted by AI, edited/approved by the human |
 
