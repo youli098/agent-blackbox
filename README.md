@@ -22,6 +22,8 @@ Built for [ETHGlobal Agentic Markets](https://ethglobal.com/events/agenticmarket
 |---|---|---|
 | 12-04 01:04 | `f33e583` | **MCP endpoint** implemented and deployed — `blackbox_agent_quality`, `blackbox_audit_proof`, `blackbox_verify_chain` live at `/mcp` |
 | 12-04 01:10 | _ENS txs_ | Records published: `agent-endpoint[mcp]` → `/mcp`, `url`, `agent-payments` (Sepolia tx `0x355d66…`) |
+| 12-04 02:0x | `_see git log_` | `src/ens-publish.ts` — live `blackbox:score` / `blackbox:status` written by the **agent key** via EAC |
+| 12-04 03:x | `_see git log_` | fleet lifecycle: `POST /api/fleet/spawn`, `POST /api/fleet/prune`, auto-regrow on retire, dashboard buttons |
 
 ### Partner integrations — exact pointers
 
@@ -71,6 +73,9 @@ Built live during the hackathon.
 | ENS identity (Universal Resolver read) | ✅ read path |
 | ENS record writing — EAC delegation, agent key writes its own score | ✅ `scripts/ens-set.ts`; `scripts/ens-negative.ts` proves a stranger reverts |
 | **MCP endpoint** (streamable HTTP, stateless) | ✅ `src/mcp.ts` mounted at `/mcp` — `blackbox_agent_quality`, `blackbox_audit_proof`, `blackbox_verify_chain` |
+| **Live ENS records** — score/status auto-published by the agent key | ✅ `src/ens-publish.ts` (EAC-delegated: the agent key writes, the server never holds the owner key) |
+| **Fleet lifecycle** — spawn / prune / auto-regrow | ✅ `POST /api/fleet/spawn`, `POST /api/fleet/prune`, replaced on retire in `src/index.ts`; buttons on the dashboard |
+| ENSv2 **subnames** (`agent-0N.blackboxagent.eth` as separate name tokens) | 🚧 attempted, blocked — see "Subnames" below |
 | Live dashboard (SSE) | ✅ `public/index.html` |
 
 ## Screenshots
@@ -95,6 +100,25 @@ npx tsx scripts/probe.ts   # prove the prices are live Base mainnet quotes
 ```
 
 Behind a proxy: prefix commands with `NODE_USE_ENV_PROXY=1`.
+
+## Subnames — current status (honest note)
+
+ENSv2 subnames need `ROLE_REGISTRAR` on the **root resource of the parent's subregistry**. What we
+measured on Sepolia:
+
+- `registry.getSubregistry("blackboxagent")` returns the shared `UserRegistry` implementation
+  `0x9BD8…` — our owner address holds **no root roles** on it (`EACUnauthorizedAccountRoles`
+  `0x4b27a133` when calling `register`), and we cannot grant ourselves any (`EACCannotGrantRoles`).
+- We do hold `SET_SUBREGISTRY` and `SET_RESOLVER` on the **name token**, so pointing children at a
+  registry we control is allowed — but deploying that registry through `VerifiableFactory`
+  (`deployProxy`, impl `0x9BD8…`) reverts at `create2`/`initialize` with empty data, including in a
+  real transaction (52k gas, status reverted). Repro scripts: `scripts/ens-fleet-setup.ts`,
+  `scripts/ens-fleet-probe.ts`, `scripts/probe-*`.
+
+So the fleet is currently expressed as **records on the parent name** (`blackbox:score`,
+`blackbox:status`, `agent-0N.*` once subnames land), plus real on-chain policy state in the audit
+log. We are not claiming subnames work until `resolve("agent-01.blackboxagent.eth")` returns a
+record. If the factory call is resolved before submission, this section will say so.
 
 ## Call it over MCP
 

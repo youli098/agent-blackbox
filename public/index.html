@@ -73,6 +73,8 @@
 <footer>
   <span id="chain">chain: —</span>
   <span id="root">root: —</span>
+  <button id="spawn" title="Add an agent to the fleet">Spawn agent</button>
+  <button id="prune" title="Retire the worst agent">Prune weakest</button>
   <button id="verify">Verify chain</button>
   <button id="reset">Reset demo</button>
   <span id="verifyOut"></span>
@@ -210,6 +212,18 @@ $('#verify').onclick = async () => {
   $('#verifyOut').innerHTML = r.ok
     ? `<span class="ok">chain intact · ${r.count} records · root ${r.root.slice(0,12)}…</span>`
     : `<span class="severe">BROKEN at seq ${r.brokenAt}</span>`;
+};
+$('#spawn').onclick = async () => {
+  const r = await fetch('/api/fleet/spawn', { method: 'POST' }).then(x => x.json());
+  $('#verifyOut').innerHTML = r.ok
+    ? `<span class="ok">spawned ${r.agent} → ${r.ensName}</span>`
+    : `<span class="severe">${r.error}</span>`;
+};
+$('#prune').onclick = async () => {
+  const r = await fetch('/api/fleet/prune', { method: 'POST' }).then(x => x.json());
+  $('#verifyOut').innerHTML = r.ok
+    ? `<span class="severe">pruned ${r.agent} (retired)</span>`
+    : `<span class="option">${r.error}</span>`;
 };
 $('#reset').onclick = async () => {
   await fetch('/api/reset', { method: 'POST' });

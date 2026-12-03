@@ -19,6 +19,7 @@ import {
 } from "./audit.js";
 import type { AgentMode, AgentPolicy, Reconciliation, Intent, QuotePoint, HcsAnchor } from "./types.js";
 import { createMcpHandler, type AgentSnapshot } from "./mcp.js";
+import { publishEns } from "./ens-publish.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT ?? 8787);
@@ -45,6 +46,46 @@ const AGENTS: AgentState[] = [
   { agentId: "agent-03", ensName: "agent-03.blackboxagent.eth", mode: "naive", token: "WETH",
     policy: newPolicy("agent-03", "agent-03.blackboxagent.eth"), lastDragBps: 70, verdicts: {}, intents: 0 },
 ];
+
+// [2026-12-04] Fleet lifecycle: spawn new agents, prune the weak, regrow.
+// The policy engine already retires an agent after 3 suspended rounds; here we add the
+// population side — a manual spawn endpoint and an automatic replacement so the demo always
+// shows a living fleet (the "evolutionary loop" the ENS track asks for).
+let fleetSeq = 3;
+const MAX_FLEET = Number(process.env.BLACKBOX_MAX_FLEET ?? 5);
+const TOKEN_ROTATION = ["WETH", "AERO", "cbBTC", "VIRTUAL"];
+
+function spawnAgent(mode: AgentMode = "naive"): AgentState {
+  fleetSeq += 1;
+  const agentId = `agent-${String(fleetSeq).padStart(2, "0")}`;
+  const token = TOKEN_ROTATION[fleetSeq % TOKEN_ROTATION.length]!;
+  const a: AgentState = {
+    agentId,
+    ensName: `${agentId}.blackboxagent.eth`,
+    mode,
+    token,
+    policy: newPolicy(agentId, `${agentId}.blackboxagent.eth`),
+    lastDragBps: 5,
+    verdicts: {},
+    intents: 0,
+  };
+  AGENTS.push(a);
+  console.log(`[fleet] spawned ${agentId} (${mode}, USDC/${token})`);
+  return a;
+}
+
+function pruneWorst(): AgentState | null {
+  const live = AGENTS.filter((a) => !a.policy.retired);
+  if (live.length <= 1) return null;
+  const worst = live
+    .map((a) => ({ a, bad: (a.verdicts["severe"] ?? 0) * 2 + (a.verdicts["minor"] ?? 0) }))
+    .sort((x, y) => y.bad - x.bad)[0];
+  // only prune an agent that actually misbehaved — never a clean one
+  if (!worst || worst.bad <= 0) return null;
+  worst.a.policy = { ...worst.a.policy, retired: true, suspended: false, updatedAt: Date.now() };
+  console.log(`[fleet] pruned ${worst.a.agentId} (bad=${worst.bad})`);
+  return worst.a;
+}
 
 let chain = loadChainState();
 let running = true;
@@ -124,10 +165,19 @@ async function tick(): Promise<void> {
       Math.floor(chain.seq / EPOCH), hashes, chain.seq - EPOCH + 1, chain.seq,
     );
     broadcast("anchor", anchor);
+    publishEns(snapshotAgents() as AgentSnapshot[], "anchor");
   }
 
   if (after.suspended !== before.suspended || after.retired !== before.retired) {
     broadcast("policy", { agentId: agent.agentId, policy: after });
+    // [2026-12-04] ENS 记录跟着策略状态走 —— 治理动作必须留下链上痕迹。
+    publishEns(snapshotAgents() as AgentSnapshot[], `policy:${agent.agentId}`);
+    // evolutionary loop: a retired agent is replaced so the fleet keeps its size
+    if (after.retired && !before.retired) {
+      const liveCount = AGENTS.filter((a) => !a.policy.retired).length;
+      if (liveCount < MAX_FLEET - 1) spawnAgent("naive");
+      broadcast("fleet", { agents: snapshotAgents() });
+    }
   }
 }
 
@@ -146,6 +196,7 @@ function reviveAgents(): void {
   }
   console.log("[demo] agents revived");
   broadcast("revived", { agents: snapshotAgents() });
+  publishEns(snapshotAgents() as AgentSnapshot[], "revive");
 }
 
 function snapshotAgents() {
@@ -204,6 +255,24 @@ const server = createServer(async (req: IncomingMessage, res: ServerResponse) =>
     return json(res, 200, { ok: true });
   }
 
+  if (url.pathname === "/api/fleet/spawn" && req.method === "POST") {
+    if (AGENTS.filter((a) => !a.policy.retired).length >= MAX_FLEET) {
+      return json(res, 409, { error: `fleet at max size (${MAX_FLEET})` });
+    }
+    const a = spawnAgent("naive");
+    broadcast("fleet", { agents: snapshotAgents() });
+    publishEns(snapshotAgents() as AgentSnapshot[], "spawn");
+    return json(res, 200, { ok: true, agent: a.agentId, ensName: a.ensName });
+  }
+  if (url.pathname === "/api/fleet/prune" && req.method === "POST") {
+    const a = pruneWorst();
+    if (!a) return json(res, 409, { error: "nothing to prune" });
+    broadcast("policy", { agentId: a.agentId, policy: a.policy });
+    broadcast("fleet", { agents: snapshotAgents() });
+    publishEns(snapshotAgents() as AgentSnapshot[], "prune");
+    return json(res, 200, { ok: true, agent: a.agentId });
+  }
+
   json(res, 404, { error: "not found" });
 });
 
@@ -223,6 +292,7 @@ async function loop(): Promise<void> {
 
 server.listen(PORT, () => {
   console.log(`Agent Black Box on http://localhost:${PORT}`);
+  publishEns(snapshotAgents() as AgentSnapshot[], "startup");
   void retryPendingAnchors(EPOCH).then((r) => {
     if (r.length) {
       console.log(`[anchor] retried ${r.length} pending epoch(s)`);
