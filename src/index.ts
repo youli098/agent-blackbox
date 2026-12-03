@@ -240,6 +240,8 @@ function serveIndex(res: ServerResponse): void {
 const handleMcp = createMcpHandler(() => snapshotAgents() as AgentSnapshot[]);
 
 // Public base URL for self-describing metadata (ERC-8004 agentURI, MCP endpoints).
+let lastLiveTradeAt = 0;
+
 const baseUrl = (process.env.BLACKBOX_PUBLIC_URL ?? "https://blackbox.45-76-111-191.sslip.io").replace(/\/$/, "");
 
 const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
@@ -294,14 +296,15 @@ const server = createServer(async (req: IncomingMessage, res: ServerResponse) =>
   }
   if (url.pathname === "/api/live-trade" && req.method === "POST") {
     // [2026-12-04] One real swap on Sepolia, recorded like any other reconciliation.
-    // The claim being audited is the agent's own "I expect ≤N bps of slippage"; the fill is real.
-    const want = process.env.BLACKBOX_WRITE_TOKEN;
-    if (want && req.headers["x-blackbox-token"] !== want) {
-      return json(res, 401, { error: "missing or wrong x-blackbox-token" });
-    }
+    // No token on purpose: the dashboard button is part of the demo. Abuse is bounded instead —
+    // one trade per 120 s, a fixed tiny size, and a wallet that holds cents.
     if (process.env.BLACKBOX_LIVE_EXEC !== "1") {
       return json(res, 501, { error: "live execution disabled (set BLACKBOX_LIVE_EXEC=1)" });
     }
+    if (Date.now() - lastLiveTradeAt < Number(process.env.LIVE_TRADE_COOLDOWN_MS ?? 120_000)) {
+      return json(res, 429, { error: "live trade cooldown — try again in a couple of minutes" });
+    }
+    lastLiveTradeAt = Date.now();
     const trader = AGENTS.find((a) => a.mode === "honest") ?? AGENTS[0];
     if (!trader) return json(res, 409, { error: "no agent" });
     const amountIn = Number(process.env.LIVE_TRADE_WETH ?? 0.001);
@@ -364,11 +367,7 @@ const server = createServer(async (req: IncomingMessage, res: ServerResponse) =>
     }
   }
   if (url.pathname === "/api/demo/reset-policies" && req.method === "POST") {
-    const want = process.env.BLACKBOX_WRITE_TOKEN;
-    if (want) {
-      const got = req.headers["x-blackbox-token"];
-      if (got !== want) return json(res, 401, { error: "missing or wrong x-blackbox-token" });
-    }
+    // Demo-facing: resets in-memory limits only; the audit log is never touched.
     resetDemoPolicies();
     broadcast("revived", { agents: snapshotAgents() });
     return json(res, 200, { ok: true, note: "policies reset; audit log untouched" });

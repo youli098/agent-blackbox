@@ -206,8 +206,8 @@ live trader uses on Sepolia.
 
 - **The audit log is append-only.** `POST /api/reset` returns **410** — resetting the chain while
   the JSONL still holds records would restart `seq` at 1 and corrupt every later verification.
-  Demo state has its own endpoint: `POST /api/demo/reset-policies` (token-protected) re-issues
-  agent limits and never touches the log.
+  Demo state has its own endpoint: `POST /api/demo/reset-policies` re-issues agent limits and
+  never touches the log.
 - **One source of truth for a track record.** Verdict counts and policy state are derived from the
   log (`src/quality.ts`, cached by size+mtime), not from process memory — `/api/agents`, the MCP
   tool and the ENS publisher all read the same numbers, and a restart cannot reset them.

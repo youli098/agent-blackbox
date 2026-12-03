@@ -46,8 +46,6 @@ HEDERA_TOPIC_ID=0.0.…
 ENS_AGENT_PK=0x…
 ENS_NAME=blackboxagent.eth
 
-# Protects the destructive endpoint (POST /api/reset) once set. spawn/prune stay open on purpose.
-BLACKBOX_WRITE_TOKEN=…
 ```
 
 `ENS_AGENT_PK` is deliberately the *agent* key: the server can update its own score but cannot
@@ -69,9 +67,10 @@ Node 18 shell is irrelevant.
 ## 3.5 Reset semantics
 
 `POST /api/reset` returns **410**: the audit log is append-only and cannot be reset without breaking
-subsequent verification. Use `POST /api/demo/reset-policies` instead — it re-issues agent limits,
-leaves the log intact, and requires `x-blackbox-token: $BLACKBOX_WRITE_TOKEN` when that variable is
-set. `POST /api/fleet/spawn` and `/prune` stay open because the dashboard buttons are part of the demo.
+subsequent verification. `POST /api/demo/reset-policies` re-issues agent limits and leaves the log
+intact. Every demo-facing endpoint (`spawn`, `prune`, `reset-policies`, `live-trade`) is open —
+the destructive path simply no longer exists, and `live-trade` is bounded by a 120 s cooldown and a
+wallet that holds cents.
 
 ## 4. Verify (all three must pass)
 
