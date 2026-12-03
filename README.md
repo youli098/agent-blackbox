@@ -187,4 +187,4 @@ TypeScript · Node.js · Hedera Consensus Service (HCS) · ENSv2 (Sepolia) · Me
 
 ## Licence
 
-MIT (to be added at submission).
+MIT — see [`LICENSE`](./LICENSE).
