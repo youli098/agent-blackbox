@@ -17,6 +17,7 @@ import {
   loadChainState, appendRecord, anchorEpoch, readAllLines, readAnchors, verifyChain,
   retryPendingAnchors,
 } from "./audit.js";
+import { merkleProof } from "./merkle.js";
 import type { AgentMode, AgentPolicy, Reconciliation, Intent, QuotePoint, HcsAnchor } from "./types.js";
 import { createMcpHandler, type AgentSnapshot } from "./mcp.js";
 import { publishEns } from "./ens-publish.js";
@@ -211,6 +212,13 @@ function json(res: ServerResponse, code: number, body: unknown): void {
   res.end(JSON.stringify(body));
 }
 
+function serveStatic(res: ServerResponse, file: string): void {
+  const p = join(__dirname, "..", "public", file);
+  if (!existsSync(p)) { res.writeHead(404); res.end("not built"); return; }
+  res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
+  res.end(readFileSync(p));
+}
+
 function serveIndex(res: ServerResponse): void {
   const p = join(__dirname, "..", "public", "index.html");
   if (!existsSync(p)) { res.writeHead(404); res.end("dashboard not built"); return; }
@@ -272,6 +280,41 @@ const server = createServer(async (req: IncomingMessage, res: ServerResponse) =>
     publishEns(snapshotAgents() as AgentSnapshot[], "prune");
     return json(res, 200, { ok: true, agent: a.agentId });
   }
+
+  if (url.pathname === "/api/proof") {
+    // [2026-12-04] Browser-side verification input: one record + its epoch leaves + anchor.
+    // The page then rebuilds the Merkle root with Web Crypto and compares it against the
+    // root it reads *directly from the Hedera mirror node* — the server cannot fake that.
+    const lines = readAllLines();
+    const anchors = readAnchors();
+    const lastAnchored = [...anchors].reverse().find((a) => a.status === "anchored");
+    const q = Number(url.searchParams.get("seq") ?? 0);
+    const seq = Number.isFinite(q) && q > 0 ? q : lastAnchored?.lastSeq ?? lines.length;
+    const idx = lines.findIndex((l) => l.record.seq === seq);
+    if (idx < 0) return json(res, 404, { error: `seq ${seq} not found` });
+    const anchor = anchors.find((a) => seq >= a.firstSeq && seq <= a.lastSeq);
+    if (!anchor) return json(res, 409, { error: `seq ${seq} is not in an anchored epoch yet` });
+    const epochLines = lines.filter((l) => l.record.seq >= anchor.firstSeq && l.record.seq <= anchor.lastSeq);
+    const leafIdx = epochLines.findIndex((l) => l.record.seq === seq);
+    return json(res, 200, {
+      seq,
+      leaf: lines[idx].hash,
+      leafIndex: leafIdx,
+      leaves: epochLines.map((l) => l.hash),
+      proof: merkleProof(epochLines.map((l) => l.hash), leafIdx),
+      epoch: anchor.epoch,
+      firstSeq: anchor.firstSeq,
+      lastSeq: anchor.lastSeq,
+      anchor: {
+        root: anchor.root,
+        status: anchor.status,
+        topicId: anchor.topicId,
+        seq: anchor.seq,
+        consensusTs: anchor.consensusTs,
+      },
+    });
+  }
+  if (url.pathname === "/verify") return serveStatic(res, "verify.html");
 
   json(res, 404, { error: "not found" });
 });

@@ -77,6 +77,7 @@ Built live during the hackathon.
 | **Live ENS records** — score/status auto-published by the agent key | ✅ `src/ens-publish.ts` (EAC-delegated: the agent key writes, the server never holds the owner key) |
 | **Fleet lifecycle** — spawn / prune / auto-regrow | ✅ `POST /api/fleet/spawn`, `POST /api/fleet/prune`, replaced on retire in `src/index.ts`; buttons on the dashboard |
 | ENSv2 **subnames** (`agent-0N.blackboxagent.eth` as separate name tokens) | 🚧 attempted, blocked — see "Subnames" below |
+| **Browser verification** — `/verify` rebuilds the Merkle root in Web Crypto and compares it with the Hedera mirror node | ✅ tested in a real browser (epoch 211: proof VALID, root MATCH) |
 | **ERC-8004 registry link** — `agent-registry` → AgentIdentity #11517 (Sepolia) | ✅ registered 2026-12-04, tx `0x9e788b…`; record published and read back |
 | Live dashboard (SSE) | ✅ `public/index.html` |
 
