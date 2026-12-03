@@ -230,6 +230,9 @@ function serveIndex(res: ServerResponse): void {
 // [2026-12-04] MCP endpoint (streamable HTTP, stateless) — mounted at /mcp.
 const handleMcp = createMcpHandler(() => snapshotAgents() as AgentSnapshot[]);
 
+// Public base URL for self-describing metadata (ERC-8004 agentURI, MCP endpoints).
+const baseUrl = (process.env.BLACKBOX_PUBLIC_URL ?? "https://blackbox.45-76-111-191.sslip.io").replace(/\/$/, "");
+
 const server = createServer(async (req: IncomingMessage, res: ServerResponse) => {
   const url = new URL(req.url ?? "/", `http://localhost:${PORT}`);
 
@@ -339,6 +342,33 @@ const server = createServer(async (req: IncomingMessage, res: ServerResponse) =>
     } catch (e) {
       return json(res, 400, { error: e instanceof Error ? e.message : String(e) });
     }
+  }
+  if (url.pathname === "/.well-known/agent.json" || url.pathname === "/agent.json") {
+    // ERC-8004 agentURI target (Sepolia #11517). Kept in sync with the ENS records.
+    const body = {
+      name: "Agent Black Box",
+      description:
+        "Execution audit layer for autonomous trading agents: every intent is priced twice, the gap is " +
+        "reconciled against live Uniswap v3 pool state, and per-epoch Merkle roots are anchored on Hedera HCS.",
+      ens: process.env.ENS_NAME ?? "blackboxagent.eth",
+      type: "audit-layer",
+      endpoints: {
+        mcp: `${baseUrl}/mcp`,
+        verify: `${baseUrl}/verify`,
+        receipt: `${baseUrl}/api/report`,
+        health: `${baseUrl}/api/health`,
+      },
+      mcpTools: ["blackbox_agent_quality", "blackbox_audit_proof", "blackbox_verify_chain"],
+      erc8004: {
+        chainId: 11155111,
+        registry: "0x8004A818BFB912233c491871b3d84c89A494BD9e",
+        agentId: "11517",
+      },
+      hedera: { network: "testnet", topicId: process.env.HEDERA_TOPIC_ID ?? "0.0.11702951" },
+      repo: "https://github.com/youli098/agent-blackbox",
+    };
+    res.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=300" });
+    return res.end(JSON.stringify(body, null, 2));
   }
   if (url.pathname === "/verify") return serveStatic(res, "verify.html");
 
