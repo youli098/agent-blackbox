@@ -130,6 +130,23 @@ async function tick(): Promise<void> {
   }
 }
 
+/**
+ * A public demo runs unattended. Once every agent is retired the page goes
+ * quiet, which is the worst thing a judge can land on. Reviving policies on a
+ * timer keeps the full arc (ok -> severe -> suspended) always on screen while
+ * leaving the audit log and its anchors untouched.
+ */
+function reviveAgents(): void {
+  for (const a of AGENTS) {
+    a.policy = newPolicy(a.agentId, a.ensName);
+    a.verdicts = {};
+    a.intents = 0;
+    a.lastDragBps = a.mode === "liar" ? 4000 : 5;
+  }
+  console.log("[demo] agents revived");
+  broadcast("revived", { agents: snapshotAgents() });
+}
+
 function snapshotAgents() {
   return AGENTS.map((a) => ({
     agentId: a.agentId, ensName: a.ensName, mode: a.mode, token: a.token,
@@ -210,6 +227,12 @@ server.listen(PORT, () => {
   console.log(`  agents: ${AGENTS.map((a) => `${a.agentId}(${a.mode})`).join(", ")}`);
   console.log(`  audit seq: ${chain.seq}`);
   void loop();
+
+  const reviveMs = Number(process.env.BLACKBOX_REVIVE_MS ?? 0);
+  if (reviveMs > 0) {
+    setInterval(reviveAgents, reviveMs);
+    console.log(`[demo] policies revive every ${Math.round(reviveMs / 60000)} min (audit log untouched)`);
+  }
 });
 
 process.on("SIGINT", () => { running = false; server.close(); process.exit(0); });

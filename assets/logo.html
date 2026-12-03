@@ -1,0 +1,27 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+  html,body{margin:0;padding:0;background:#08090c;}
+  .wrap{width:512px;height:512px;display:flex;flex-direction:column;align-items:center;justify-content:center;
+        font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#e8ecf4;
+        background:radial-gradient(circle at 50% 38%, #121721 0%, #08090c 62%);}
+  .box{width:210px;height:210px;border:3px solid #3ddc97;border-radius:22px;position:relative;
+       box-shadow:0 0 60px rgba(61,220,151,.20), inset 0 0 40px rgba(61,220,151,.06);}
+  .box:before{content:"";position:absolute;inset:22px;border:1px solid rgba(61,220,151,.35);border-radius:12px;}
+  .pulse{position:absolute;left:22px;right:22px;top:50%;height:56px;transform:translateY(-50%);}
+  .pulse svg{width:100%;height:100%;display:block}
+  .name{margin-top:34px;font-size:27px;letter-spacing:5px;font-weight:600}
+  .sub{margin-top:10px;font-size:13px;letter-spacing:2.2px;color:#8b93a7}
+  .dot{color:#3ddc97}
+</style></head><body>
+<div class="wrap">
+  <div class="box">
+    <div class="pulse">
+      <svg viewBox="0 0 166 56" preserveAspectRatio="none">
+        <polyline points="0,28 26,28 36,28 44,10 54,46 64,20 72,28 100,28 110,28 118,14 128,40 138,28 166,28"
+                  fill="none" stroke="#3ddc97" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
+      </svg>
+    </div>
+  </div>
+  <div class="name">BLACK<span class="dot">·</span>BOX</div>
+  <div class="sub">EXECUTION AUDIT</div>
+</div>
+</body></html>

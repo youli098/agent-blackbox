@@ -43,6 +43,18 @@ Built live during the hackathon.
 | ENS identity (Universal Resolver read) | ✅ read path · 🚧 write path |
 | Live dashboard (SSE) | ✅ `public/index.html` |
 
+## Screenshots
+
+![Agent Black Box dashboard](assets/shot-1-dashboard.png)
+
+The honest agent sits at ~1 bps error. The liar is caught at **8,282 bps** and
+suspended on its second severe round. The naive $100k order shows a 39 bps
+depth cost and is **not** penalised — that is the difference between paying for
+size and lying about it.
+
+![Audit log](assets/shot-2-auditlog.png)
+![Verify](assets/shot-3-verify.png)
+
 ## Run it
 
 ```bash
